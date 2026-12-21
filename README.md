@@ -1,13 +1,8 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.0.7)
+# Luxem A1 — Personal Study Companion (PATCH 1.0.65)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.0.7
-
-- **New dark-mode-ready `Luxem.` wordmark logo & `L.` icons:** Generated a fresh serif wordmark (`#5BA3E6` sky-cobalt blue + `#E05A54` coral-red dot) with its black background removed cleanly so it pops on Dark Mode and stays sharp on Light & Sepia (`public/logo.png`, `public/favicon.png`, `public/apple-touch-icon.png`).
-- **Tactile UI sound effects (Web Audio API):** Added subtle, instant zero-latency sounds (`src/utils/sfx.ts`) for clicking navigation/tabs, opening drawers, flipping flashcards (soft card swoosh), shuffling (triple riffle), rating cards (`Again` / `Good` / `Easy`), and completing chapters — with a **Sound On/Off** toggle in the top bar (saved in `localStorage`).
-
-## Previous Highlights (PATCH 1.0.65)
+## What’s New in PATCH 1.0.65
 
 - **Read EVERY word in multi-word phrases (no caps):** Removed the 3-word sentence cap and 4-term slash cap in `splitTermsForLod` and removed multi-word phrase collapses from `LOD_LEMMA_MAP`. Phrases like `Wéi geet et?`, `Wann ech gelift`, or 4–6+ word sentences now resolve and play **every sub-word sequentially** from `LOD.lu` (and show all missing `LOD:` links if any cannot play inline).
 - **Attached `d’` article stripping:** Words like `d’Sonn` or `d’Gare` inside phrases now resolve cleanly to `Sonn` / `Gare` for `LOD.lu` lookups.

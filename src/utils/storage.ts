@@ -5,7 +5,6 @@ const STORAGE_KEY = 'luxem_a1_study_state_v1';
 export const DEFAULT_STATE: StudyState = {
   version: 1,
   theme: 'light',
-  soundEnabled: true,
   lastChapterId: 'kapitel-1',
   progress: {},
   customVocab: [],
