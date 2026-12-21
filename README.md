@@ -1,8 +1,14 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.1.55)
+# Luxem A1 — Personal Study Companion (PATCH 1.1.57)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.1.55
+## What’s New in PATCH 1.1.57
+
+- **Fixed false substring matches in Translator (e.g., `op` → `Zopp`):** Replaced loose `.includes()` matching in `src/utils/lodTranslate.ts` with a strict Unicode word-boundary relevance scorer (`scoreMatch`: exact `100`, `/` variant `90`, whole-word `70`, prefix `40` only when length ≥ 4). Short words like `op`, `an`, `am`, `et`, `de` can **never** falsely match unrelated words containing those letters (`Zopp`, `Land`, `Samschdeg`, etc.). Results are sorted by score descending so exact matches always come first.
+- **Expanded A1 prepositions & function words:** Added `op`, `an`, `am`, `aus`, `zu`, `mat`, `fir`, `vun`, `bei`, `iwwer`, `ënner`, `nieft`, `tëscht`, pronouns, question words (`wéi`, `wat`, `wou`, `wéini`, `wien`, `firwat`), and core adverbs to `A1_BUILTIN_REF`.
+- **Live single-word fallback in Translator:** When `LOD.lu` API is CORS-blocked and local indexes have 0 matches, single words now fall back to live text-only translation (`source: 'live-translate'`) instead of returning empty or wrong substring matches.
+
+## Previous Highlights (PATCH 1.1.55)
 
 - **Fixed `Auto-fill` for ANY Luxembourgish word (e.g., `Kombinéiert`):** Previously, when `lod.lu/api/en/*` was blocked by browser CORS (even while native `<audio>` played successfully), Auto-fill fell back to `smart-estimate` with **no English meaning** and **no English example translation**. Added a CORS-friendly live text-only LB→EN translation fallback (`fetchLiveLbToEn` via Google Translate — **zero TTS**) that populates both the **English meaning** and the **translated English example sentence** for *every* word outside the built-in A1 list.
 - **Fixed capitalized verb detection (`-éiert` / `-éieren`):** `analyzeWordHeuristics()` now checks `-éiert`/`-éieren` and resolved verb lemmas *before* assuming a capitalized word is a noun — fixing **`Kombinéiert`**, **`Lauschtert`**, **`Schreift`**, **`Liest`**, **`Markéiert`**, etc. Starter verb examples now use the infinitive lemma (e.g., `Mir kombinéieren haut.` → `We combine today.`).

@@ -22,7 +22,7 @@ export interface LodLookupResult {
   en: string;
   exampleLu?: string;
   exampleEn?: string;
-  source: 'lod-api' | 'local-lod-index' | 'proper-noun';
+  source: 'lod-api' | 'local-lod-index' | 'live-translate' | 'proper-noun';
   lodUrl: string;
   idiomNote?: string;
 }
@@ -158,9 +158,62 @@ const LOD_IDIOMS: Array<{
   },
 ];
 
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Computes a strict relevance score so short words like "op", "an", "am", "et", "de"
+ * NEVER falsely match unrelated words like "Zopp", "Land", "Samschdeg", or "Wierder".
+ *
+ * Returns:
+ *   100 = exact match (word or lemma)
+ *    90 = exact match on a `/` variant (e.g. "jo" inside "jo / neen")
+ *    70 = whole-word match inside a phrase/sentence (Unicode-aware boundaries)
+ *    40 = prefix match ONLY when query length >= 4
+ *     0 = no match (rejects mid-word substrings like "zopp".includes("op"))
+ */
+function scoreMatch(
+  candidateRaw: string,
+  queryRaw: string,
+  candidateLemma?: string,
+  queryLemma?: string
+): number {
+  const c = candidateRaw.trim().toLowerCase();
+  const q = queryRaw.trim().toLowerCase();
+  if (!c || !q) return 0;
+
+  if (c === q) return 100;
+  if (candidateLemma && queryLemma && candidateLemma === queryLemma) return 100;
+
+  // Check slash-separated variants (e.g. "jo / neen", "on / at / open")
+  if (c.includes('/')) {
+    const parts = c.split('/').map((p) => p.trim());
+    if (parts.some((p) => p === q || (queryLemma && resolveLemma(p) === queryLemma))) {
+      return 90;
+    }
+  }
+
+  // Whole-word match (Unicode letter/number boundaries so accented ä/ë/é work properly)
+  const boundaryRe = new RegExp(
+    `(^|[^\\p{L}\\p{N}])${escapeRegExp(q)}($|[^\\p{L}\\p{N}])`,
+    'iu'
+  );
+  if (boundaryRe.test(c)) return 70;
+
+  // Prefix match ONLY for queries >= 4 chars (avoids "op" matching "oppen", "an" matching "ander")
+  if (q.length >= 4 && c.startsWith(q)) return 40;
+  if (queryLemma && queryLemma.length >= 4 && candidateLemma?.startsWith(queryLemma)) {
+    return 40;
+  }
+
+  return 0;
+}
+
 /**
  * Looks up Luxembourgish ↔ English via LOD.lu API (deep extraction),
- * built-in A1 dictionary (`Fro`, `Kapitel`, `Cours`, etc.), curated idioms,
+ * built-in A1 dictionary (`op`, `Fro`, `Kapitel`, `Cours`, etc.), curated idioms,
+ * local A1 vocabulary with strict ranked word-boundary matching (never mid-word substrings),
  * and skips proper nouns like `Alex`, `Paul`, or `Thailand`.
  */
 export async function lookupLodDictionary(
@@ -189,20 +242,21 @@ export async function lookupLodDictionary(
   const qCleaned = cleanSingleTerm(q).toLowerCase();
   const qLemma = direction === 'lb-en' ? resolveLemma(q) : qLower;
 
-  const results: LodLookupResult[] = [];
+  const scoredResults: Array<{ score: number; item: LodLookupResult }> = [];
   const seenKeys = new Set<string>();
 
-  const pushUnique = (item: LodLookupResult) => {
+  const pushUnique = (item: LodLookupResult, score: number) => {
+    if (score <= 0) return;
     const key = `${item.lu.toLowerCase()}::${item.en.toLowerCase()}`;
     if (seenKeys.has(key)) return;
     seenKeys.add(key);
-    results.push(item);
+    scoredResults.push({ score, item });
   };
 
   // 1) Try official LOD.lu Public API with deep English meaning extraction
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3200);
+    const timer = setTimeout(() => controller.abort(), 3000);
     const endpoint =
       direction === 'lb-en'
         ? `https://lod.lu/api/en/search?query=${encodeURIComponent(qLemma || q)}`
@@ -238,7 +292,7 @@ export async function lookupLodDictionary(
         if (id && (!en || !word || !ipa)) {
           try {
             const dCtrl = new AbortController();
-            const dTimer = setTimeout(() => dCtrl.abort(), 2500);
+            const dTimer = setTimeout(() => dCtrl.abort(), 2200);
             const dRes = await fetch(
               `https://lod.lu/api/en/entry/${encodeURIComponent(id)}`,
               { signal: dCtrl.signal }
@@ -257,22 +311,34 @@ export async function lookupLodDictionary(
           }
         }
 
-        // Cross-check built-in dictionary if API omitted EN meaning for a common A1 word
         const builtinFallback = word ? A1_BUILTIN_REF[resolveLemma(word)] : undefined;
         const resolvedEn = en || builtinFallback?.en;
 
         if (word && (resolvedEn || id)) {
-          pushUnique({
-            id: `lod-api-${id || word}`,
-            lu: word,
-            pos: pos || builtinFallback?.pos,
-            ipa: ipa || builtinFallback?.ipa,
-            en: resolvedEn || 'See LOD.lu entry for full definition',
-            exampleLu: example.exampleLu || builtinFallback?.exampleLu,
-            exampleEn: example.exampleEn || builtinFallback?.exampleEn,
-            source: 'lod-api',
-            lodUrl: getLodUrl(word, id),
-          });
+          const apiScore =
+            direction === 'lb-en'
+              ? scoreMatch(word, qCleaned || qLower, resolveLemma(word), qLemma)
+              : resolvedEn
+                ? scoreMatch(resolvedEn, qLower)
+                : 50;
+
+          // Keep high-relevance API entries (avoid unrelated fuzzy noise for short queries)
+          if (apiScore > 0 || qLower.length >= 4) {
+            pushUnique(
+              {
+                id: `lod-api-${id || word}`,
+                lu: word,
+                pos: pos || builtinFallback?.pos,
+                ipa: ipa || builtinFallback?.ipa,
+                en: resolvedEn || 'See LOD.lu entry for full definition',
+                exampleLu: example.exampleLu || builtinFallback?.exampleLu,
+                exampleEn: example.exampleEn || builtinFallback?.exampleEn,
+                source: 'lod-api',
+                lodUrl: getLodUrl(word, id),
+              },
+              apiScore > 0 ? apiScore + 5 : 30
+            );
+          }
         }
       }
     }
@@ -280,87 +346,118 @@ export async function lookupLodDictionary(
     // Offline or CORS blocked — continue smoothly with local LOD-aligned indexes
   }
 
-  // 2) Built-in LOD-aligned A1 dictionary (catches Fro, Kapitel, Cours, Lëtzebuergesch, etc.)
+  // 2) Built-in LOD-aligned A1 dictionary (exact/whole-word strict matching)
   for (const [key, entry] of Object.entries(A1_BUILTIN_REF)) {
-    const luStr = (entry.lu ?? key).toLowerCase();
-    const enStr = (entry.en ?? '').toLowerCase();
-    const matched =
-      direction === 'lb-en'
-        ? key === qLemma || key === qCleaned || luStr === qLower || luStr.includes(qCleaned)
-        : enStr.includes(qLower);
+    const luStr = entry.lu ?? key;
+    const enStr = entry.en ?? '';
+    if (!enStr) continue;
 
-    if (matched && entry.en) {
-      pushUnique({
-        id: `builtin-${key}`,
-        lu: entry.lu ?? key,
-        article: entry.article,
-        gender: entry.gender,
-        pos: entry.pos,
-        ipa: entry.ipa,
-        en: entry.en,
-        exampleLu: entry.exampleLu,
-        exampleEn: entry.exampleEn,
-        source: 'local-lod-index',
-        lodUrl: getLodUrl(entry.lu ?? key),
-      });
+    const score =
+      direction === 'lb-en'
+        ? Math.max(
+            scoreMatch(key, qCleaned || qLower, key, qLemma),
+            scoreMatch(luStr, qCleaned || qLower, resolveLemma(luStr), qLemma)
+          )
+        : scoreMatch(enStr, qLower);
+
+    if (score > 0) {
+      pushUnique(
+        {
+          id: `builtin-${key}`,
+          lu: luStr,
+          article: entry.article,
+          gender: entry.gender,
+          pos: entry.pos,
+          ipa: entry.ipa,
+          en: enStr,
+          exampleLu: entry.exampleLu,
+          exampleEn: entry.exampleEn,
+          source: 'local-lod-index',
+          lodUrl: getLodUrl(luStr),
+        },
+        score
+      );
     }
   }
 
-  // 3) Curated idioms & expressions
+  // 3) Curated idioms & expressions (exact / whole-word matching only)
   for (const idiom of LOD_IDIOMS) {
-    const match =
+    const score =
       direction === 'lb-en'
-        ? idiom.lu.toLowerCase().includes(qLower) ||
-          (qCleaned && idiom.lu.toLowerCase().includes(qCleaned))
-        : idiom.en.toLowerCase().includes(qLower);
+        ? Math.max(
+            scoreMatch(idiom.lu, qLower),
+            qCleaned ? scoreMatch(idiom.lu, qCleaned) : 0
+          )
+        : scoreMatch(idiom.en, qLower);
 
-    if (match) {
-      pushUnique({
-        id: `idiom-${idiom.lu}`,
-        lu: idiom.lu,
-        pos: 'idiom',
-        ipa: idiom.ipa,
-        en: idiom.en,
-        exampleLu: idiom.exampleLu,
-        exampleEn: idiom.exampleEn,
-        source: 'local-lod-index',
-        lodUrl: getLodUrl(idiom.lu),
-        idiomNote: idiom.idiomNote,
-      });
+    if (score > 0) {
+      pushUnique(
+        {
+          id: `idiom-${idiom.lu}`,
+          lu: idiom.lu,
+          pos: 'idiom',
+          ipa: idiom.ipa,
+          en: idiom.en,
+          exampleLu: idiom.exampleLu,
+          exampleEn: idiom.exampleEn,
+          source: 'local-lod-index',
+          lodUrl: getLodUrl(idiom.lu),
+          idiomNote: idiom.idiomNote,
+        },
+        score
+      );
     }
   }
 
-  // 4) Local A1 vocabulary + commands + custom words (supports lemma matching like Wierder -> Wuert)
+  // 4) Local A1 vocabulary + commands + custom words (strict ranked matching, no mid-word noise!)
   for (const item of localVocab) {
-    const luLower = item.lu.toLowerCase();
     const luLemma = resolveLemma(item.lu);
-    const enLower = item.en.toLowerCase();
-
-    const matched =
+    const score =
       direction === 'lb-en'
-        ? luLower.includes(qLower) ||
-          (qCleaned && luLower.includes(qCleaned)) ||
-          (qLemma && luLemma === qLemma) ||
-          (qLemma && luLemma.includes(qLemma))
-        : enLower.includes(qLower) ||
-          (item.exampleEn?.toLowerCase().includes(qLower) ?? false);
+        ? scoreMatch(item.lu, qCleaned || qLower, luLemma, qLemma)
+        : scoreMatch(item.en, qLower);
 
-    if (matched) {
-      pushUnique({
-        id: `local-${item.id}`,
-        lu: item.lu,
-        article: item.article,
-        gender: item.gender,
-        pos: item.pos,
-        ipa: item.ipa,
-        en: item.en,
-        exampleLu: item.exampleLu,
-        exampleEn: item.exampleEn,
-        source: 'local-lod-index',
-        lodUrl: getLodUrl(item.lu),
-      });
+    if (score > 0) {
+      pushUnique(
+        {
+          id: `local-${item.id}`,
+          lu: item.lu,
+          article: item.article,
+          gender: item.gender,
+          pos: item.pos,
+          ipa: item.ipa,
+          en: item.en,
+          exampleLu: item.exampleLu,
+          exampleEn: item.exampleEn,
+          source: 'local-lod-index',
+          lodUrl: getLodUrl(item.lu),
+        },
+        score
+      );
     }
   }
 
-  return results;
+  // Sort strictly by relevance score DESC (exact matches ALWAYS first!)
+  scoredResults.sort((a, b) => b.score - a.score);
+  const finalResults = scoredResults.map((r) => r.item);
+
+  // 5) Live CORS-friendly translation fallback when LOD.lu API & local indexes return 0 results
+  //    (so single words like "Kombinéiert" also get an accurate English translation in Translator)
+  if (finalResults.length === 0 && !q.includes(' ')) {
+    const lookupText = direction === 'lb-en' ? qLemma || q : q;
+    const live = await fetchGoogleSentenceTranslation(lookupText, direction);
+    if (live.text && live.text.toLowerCase() !== lookupText.toLowerCase()) {
+      return [
+        {
+          id: `live-${lookupText.toLowerCase()}`,
+          lu: direction === 'lb-en' ? q : live.text,
+          en: direction === 'lb-en' ? live.text : q,
+          source: 'live-translate',
+          lodUrl: getLodUrl(direction === 'lb-en' ? q : live.text),
+        },
+      ];
+    }
+  }
+
+  return finalResults;
 }

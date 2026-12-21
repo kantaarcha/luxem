@@ -526,16 +526,20 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
                               className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
                                 item.source === 'lod-api'
                                   ? 'bg-[var(--success-soft)] text-[var(--success)]'
-                                  : item.source === 'proper-noun'
-                                    ? 'bg-[var(--bg-subtle)] text-[var(--ink-muted)]'
-                                    : 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                                  : item.source === 'live-translate'
+                                    ? 'bg-[var(--warning-soft)] text-[var(--warning)]'
+                                    : item.source === 'proper-noun'
+                                      ? 'bg-[var(--bg-subtle)] text-[var(--ink-muted)]'
+                                      : 'bg-[var(--accent-soft)] text-[var(--accent)]'
                               }`}
                             >
                               {item.source === 'lod-api'
                                 ? 'LOD.lu API'
-                                : item.source === 'proper-noun'
-                                  ? 'Proper noun'
-                                  : 'A1 LOD Index'}
+                                : item.source === 'live-translate'
+                                  ? 'Live translate'
+                                  : item.source === 'proper-noun'
+                                    ? 'Proper noun'
+                                    : 'A1 LOD Index'}
                             </span>
                             <button
                               type="button"
