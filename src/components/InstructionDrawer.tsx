@@ -61,12 +61,9 @@ export const InstructionDrawer: React.FC<InstructionDrawerProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 space-y-2 overflow-y-auto p-3">
+        <div className="flex-1 divide-y divide-[var(--border)] overflow-y-auto px-4">
           {filtered.map((item) => (
-            <div
-              key={item.lu}
-              className="rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] p-3"
-            >
+            <div key={item.lu} className="py-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1">
                   <span className="font-display text-sm font-semibold text-[var(--ink-primary)]">
@@ -80,7 +77,7 @@ export const InstructionDrawer: React.FC<InstructionDrawerProps> = ({
                   </span>
                 )}
               </div>
-              <p className="mt-1 text-sm font-medium text-[var(--accent)]">
+              <p className="mt-0.5 text-sm font-medium text-[var(--accent)]">
                 {item.en}
               </p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">

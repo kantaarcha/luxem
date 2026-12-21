@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { HelpCircle } from 'lucide-react';
 
 export const ABBR_GLOSSARY: Record<
@@ -8,7 +9,7 @@ export const ABBR_GLOSSARY: Record<
   m: {
     title: 'M — Masculine noun',
     description:
-      'Definite article: den / de (before vowels or d, h, n, t, z use den). Indefinite: een / e.',
+      'Definite article: den / de (use den before vowels or d, h, n, t, z). Indefinite: een / e.',
   },
   f: {
     title: 'F — Feminine noun',
@@ -41,7 +42,7 @@ export const ABBR_GLOSSARY: Record<
   ipa: {
     title: 'IPA — Pronunciation',
     description:
-      'International Phonetic Alphabet. Click the speaker icon next to any word to hear it aloud.',
+      'International Phonetic Alphabet. Tap the speaker icon for an approximate German (de) reading, or LOD for native Luxembourgish audio.',
   },
   k: {
     title: 'K1–K6 — Kapitel (Chapter)',
@@ -70,6 +71,9 @@ interface AbbrHintProps {
   className?: string;
 }
 
+const TOOLTIP_WIDTH = 240;
+const VIEWPORT_PAD = 12;
+
 export const AbbrHint: React.FC<AbbrHintProps> = ({
   term,
   label,
@@ -77,56 +81,97 @@ export const AbbrHint: React.FC<AbbrHintProps> = ({
   className = '',
 }) => {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLSpanElement | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; place: 'top' | 'bottom' }>({
+    top: 0,
+    left: 0,
+    place: 'top',
+  });
+  const btnRef = useRef<HTMLButtonElement | null>(null);
   const info = ABBR_GLOSSARY[term.toLowerCase()];
+
+  const updatePosition = useCallback(() => {
+    const el = btnRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const clampedLeft = Math.min(
+      Math.max(VIEWPORT_PAD, centerX - TOOLTIP_WIDTH / 2),
+      window.innerWidth - TOOLTIP_WIDTH - VIEWPORT_PAD
+    );
+
+    const spaceAbove = rect.top;
+    const place: 'top' | 'bottom' = spaceAbove > 110 ? 'top' : 'bottom';
+    const top = place === 'top' ? rect.top - 8 : rect.bottom + 8;
+
+    setPos({ top, left: clampedLeft, place });
+  }, []);
 
   useEffect(() => {
     if (!open) return;
+    updatePosition();
+    const onScrollOrResize = () => updatePosition();
     const onDocClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
+      if (btnRef.current && !btnRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
+    window.addEventListener('scroll', onScrollOrResize, true);
+    window.addEventListener('resize', onScrollOrResize);
     document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, [open]);
+    return () => {
+      window.removeEventListener('scroll', onScrollOrResize, true);
+      window.removeEventListener('resize', onScrollOrResize);
+      document.removeEventListener('mousedown', onDocClick);
+    };
+  }, [open, updatePosition]);
 
   if (!info) return <span className={className}>{label ?? term}</span>;
 
   return (
-    <span
-      ref={ref}
-      className={`relative inline-flex items-center gap-0.5 ${className}`}
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
-    >
+    <>
       <button
+        ref={btnRef}
         type="button"
+        onMouseEnter={() => {
+          updatePosition();
+          setOpen(true);
+        }}
+        onMouseLeave={() => setOpen(false)}
         onClick={(e) => {
           e.stopPropagation();
+          updatePosition();
           setOpen((o) => !o);
         }}
-        className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-muted)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+        className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-muted)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] ${className}`}
         aria-label={info.title}
       >
         <span>{label ?? term}</span>
         {showIcon && <HelpCircle className="h-2.5 w-2.5 opacity-70" />}
       </button>
 
-      {open && (
-        <span
-          role="tooltip"
-          onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-full left-1/2 z-50 mb-1.5 w-56 -translate-x-1/2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2.5 text-left normal-case tracking-normal shadow-lg"
-        >
-          <span className="block text-xs font-semibold text-[var(--accent)]">
-            {info.title}
-          </span>
-          <span className="mt-0.5 block text-[11px] font-normal leading-snug text-[var(--ink-secondary)]">
-            {info.description}
-          </span>
-        </span>
-      )}
-    </span>
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="tooltip"
+            style={{
+              position: 'fixed',
+              top: pos.top,
+              left: pos.left,
+              width: TOOLTIP_WIDTH,
+              transform: pos.place === 'top' ? 'translateY(-100%)' : 'none',
+            }}
+            className="pointer-events-none z-[100] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-3 text-left shadow-xl"
+          >
+            <p className="text-xs font-semibold text-[var(--accent)]">
+              {info.title}
+            </p>
+            <p className="mt-1 text-[11px] leading-relaxed text-[var(--ink-secondary)]">
+              {info.description}
+            </p>
+          </div>,
+          document.body
+        )}
+    </>
   );
 };

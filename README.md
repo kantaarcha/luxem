@@ -1,15 +1,16 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.0.2)
+# Luxem A1 — Personal Study Companion (PATCH 1.0.3)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.0.2
+## What’s New in PATCH 1.0.3
 
-- **Clean wordmark header:** Removed the inline header logo image so the `Luxem` wordmark stands cleanly on its own (browser tab favicon kept).
-- **`Jost` typography:** Switched all body/UI content to **Jost** (by Owen Earl) for crisp readability.
-- **Dictionary-style AI speaker button:** Added a speaker icon on vocabulary words, commands, and example sentences using Luxembourgish TTS (`tl=lb` via Google Translate / Web Speech API when available) with a safe fallback link and **LOD.lu** official dictionary links.
-- **`?` Abbreviation tooltips (`AbbrHint`):** Hover or click small `?` hints on `M / F / N / PL`, `IPA`, `K1–K6`, `WK1–WK2`, and `V2` to see instant explanations.
-- **Interactive Tutorial Modal:** A 5-step onboarding guide auto-opens on first visit and can be reopened anytime from the top **Guide** button.
-- **Extra study conveniences:** One-click Luxembourgish accent buttons (`ë`, `é`, `ä`, `’`) in Add Word, Notes, and Scratchpad; copy buttons on words; **Shuffle** and **Again only** filters in Flashcards.
+- **Closest-accent TTS fallback (German `de`):** Since Google Translate lacks a dedicated Luxembourgish (`lb`) voice, the speaker button now uses **German (`de-DE` / `de`)** — the closest West Central Germanic accent — via Web Speech API first, then Google Translate `tl=de` fallback, paired with **LOD.lu** links for native human recordings.
+- **Non-clipping `?` tooltips (React Portal):** `AbbrHint` tooltips now render via `createPortal` into `document.body` with viewport boundary clamping, so explanations never get clipped inside cards, tables, or scrollable panels.
+- **Anti-slop UI polish & dropdown spacing:** Replaced nested rounded card boxes across Overview, Chapter Companion, Instruction Drawer, Reference Views, and Orthografie 2020 with clean editorial hairline dividers; improved padding and clearance on search and `<select>` dropdowns.
+
+## Previous Highlights (PATCH 1.0.2)
+
+- Clean `Luxem` wordmark header, `Jost` body font, 5-step interactive Tutorial (**Guide** button), one-click accent buttons (`ë`, `é`, `ä`, `’`), and Flashcards **Shuffle** / **Again only** filters.
 
 ## Run locally
 

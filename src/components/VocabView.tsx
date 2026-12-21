@@ -169,7 +169,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
               setCardIndex(0);
               setFlipped(false);
             }}
-            className="rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 text-sm focus:border-[var(--accent)] focus:outline-none"
+            className="rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] py-1.5 pl-3 pr-8 text-sm focus:border-[var(--accent)] focus:outline-none"
           >
             <option value="all">All chapters ({allVocab.length})</option>
             {CHAPTERS.filter((c) => !c.isReview).map((c) => (

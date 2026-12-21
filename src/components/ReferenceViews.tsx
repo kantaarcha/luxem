@@ -46,12 +46,9 @@ export const InstructionsView: React.FC = () => {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 divide-y divide-[var(--border)] border-t border-[var(--border)] md:grid-cols-2 md:gap-x-10">
           {items.map((item) => (
-            <div
-              key={item.lu}
-              className="rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-4"
-            >
+            <div key={item.lu} className="py-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <h2 className="font-display text-lg font-semibold text-[var(--ink-primary)]">
@@ -68,7 +65,7 @@ export const InstructionsView: React.FC = () => {
               <p className="mt-1 text-sm font-semibold text-[var(--accent)]">
                 {item.en}
               </p>
-              <div className="mt-2 flex items-start justify-between gap-2 border-l-2 border-[var(--border-strong)] pl-3 text-xs text-[var(--ink-muted)]">
+              <div className="mt-2 flex items-start justify-between gap-2 border-l-2 border-[var(--border)] pl-3 text-xs text-[var(--ink-muted)]">
                 <div>
                   <span className="font-medium text-[var(--ink-secondary)]">
                     {item.exampleLu}
@@ -112,23 +109,20 @@ export const OrthografieView: React.FC = () => {
           </a>
         </div>
 
-        <div className="space-y-4">
+        <div className="divide-y divide-[var(--border)]">
           {ORTHOGRAFIE_2020.map((section) => (
-            <section
-              key={section.title}
-              className="rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-5"
-            >
+            <section key={section.title} className="py-6 first:pt-2">
               <h2 className="text-base font-semibold text-[var(--ink-primary)]">
                 {section.title}
               </h2>
               <p className="mt-1.5 max-w-[65ch] text-sm text-[var(--ink-secondary)]">
                 {section.body}
               </p>
-              <div className="mt-4 divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)]">
+              <div className="mt-4 divide-y divide-[var(--border)] border-t border-[var(--border)]">
                 {section.items.map((it) => (
                   <div
                     key={it.token}
-                    className="flex flex-col gap-1 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-4"
+                    className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:gap-4"
                   >
                     <div className="flex w-44 shrink-0 items-center gap-1.5">
                       <span className="font-display text-base font-semibold text-[var(--accent)]">

@@ -273,7 +273,7 @@ export default function App() {
               A1
             </span>
             <span className="hidden text-[10px] font-medium text-[var(--ink-muted)] sm:inline">
-              v1.0.2
+              v1.0.3
             </span>
           </button>
         </div>
@@ -307,7 +307,7 @@ export default function App() {
           </div>
 
           {searchFocused && searchResults && (
-            <div className="absolute inset-x-0 top-12 z-40 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] shadow-lg">
+            <div className="absolute inset-x-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl">
               {searchResults.chapters.length === 0 &&
               searchResults.vocab.length === 0 &&
               searchResults.instructions.length === 0 ? (

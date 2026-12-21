@@ -73,9 +73,9 @@ export const HomeOverview: React.FC<HomeOverviewProps> = ({
           </button>
         </section>
 
-        {/* Compact status strip (Workspace style) */}
-        <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] px-4 py-3.5">
+        {/* Compact status strip (editorial hairline layout) */}
+        <section className="grid grid-cols-1 divide-y divide-[var(--border)] border-b border-[var(--border)] pb-6 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div className="py-3 sm:py-1 sm:pr-6">
             <div className="flex items-center justify-between text-xs text-[var(--ink-muted)]">
               <span>Chapter progress</span>
               <span className="font-semibold tabular-nums text-[var(--ink-primary)]">
@@ -92,7 +92,7 @@ export const HomeOverview: React.FC<HomeOverviewProps> = ({
 
           <button
             onClick={onOpenVocab}
-            className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] px-4 py-3.5 text-left transition hover:bg-[var(--bg-subtle)]"
+            className="flex items-center justify-between py-3 text-left transition hover:text-[var(--accent)] sm:px-6 sm:py-1"
           >
             <div>
               <p className="text-xs text-[var(--ink-muted)]">A1 Vocabulary</p>
@@ -103,12 +103,12 @@ export const HomeOverview: React.FC<HomeOverviewProps> = ({
                 </span>
               </p>
             </div>
-            <Layers className="h-5 w-5 text-[var(--accent)]" />
+            <Layers className="h-5 w-5 text-[var(--accent)] opacity-80" />
           </button>
 
           <button
             onClick={onOpenInstructions}
-            className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] px-4 py-3.5 text-left transition hover:bg-[var(--bg-subtle)]"
+            className="flex items-center justify-between py-3 text-left transition hover:text-[var(--accent)] sm:py-1 sm:pl-6"
           >
             <div>
               <p className="text-xs text-[var(--ink-muted)]">Reading helper</p>
@@ -116,7 +116,7 @@ export const HomeOverview: React.FC<HomeOverviewProps> = ({
                 Instruction Decoder
               </p>
             </div>
-            <BookOpen className="h-5 w-5 text-[var(--accent)]" />
+            <BookOpen className="h-5 w-5 text-[var(--accent)] opacity-80" />
           </button>
         </section>
 

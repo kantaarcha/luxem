@@ -222,7 +222,7 @@ export const AudioBar: React.FC<AudioBarProps> = ({
               <select
                 value={safeIndex}
                 onChange={(e) => setTrackIndex(Number(e.target.value))}
-                className="max-w-[210px] truncate rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-xs font-semibold text-[var(--ink-primary)] focus:border-[var(--accent)] focus:outline-none"
+                className="max-w-[220px] truncate rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] py-1 pl-2.5 pr-7 text-xs font-medium text-[var(--ink-primary)] focus:border-[var(--accent)] focus:outline-none"
               >
                 {playlist.map((f, idx) => (
                   <option key={`${f.name}-${idx}`} value={idx}>

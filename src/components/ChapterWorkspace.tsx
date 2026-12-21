@@ -251,13 +251,13 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
                       No matching words yet. Click “Add” to save words from your book.
                     </p>
                   ) : (
-                    <div className="space-y-2">
+                    <div className="divide-y divide-[var(--border)]">
                       {filteredVocab.map((v) => {
                         const displayWord = v.article ? `${v.article} ${v.lu}` : v.lu;
                         return (
                           <div
                             key={v.id}
-                            className="rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] px-3.5 py-2.5"
+                            className="py-3 first:pt-1"
                           >
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex flex-wrap items-center gap-1">
@@ -315,7 +315,7 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
                             </div>
 
                             {v.exampleLu && (
-                              <div className="mt-1.5 flex items-start justify-between gap-2 border-l-2 border-[var(--border-strong)] pl-2.5 text-xs text-[var(--ink-muted)]">
+                              <div className="mt-1.5 flex items-start justify-between gap-2 pl-2.5 border-l-2 border-[var(--border)] text-xs text-[var(--ink-muted)]">
                                 <div>
                                   <span className="font-medium text-[var(--ink-secondary)]">
                                     {v.exampleLu}
@@ -336,12 +336,12 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
               )}
 
               {tab === 'grammar' && (
-                <div className="space-y-4">
-                  <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] p-3.5">
-                    <p className="text-xs font-semibold text-[var(--accent)]">
+                <div className="divide-y divide-[var(--border)]">
+                  <div className="pb-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent)]">
                       Topics covered in {chapter.titleLu}
                     </p>
-                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-[var(--ink-secondary)]">
+                    <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-[var(--ink-secondary)]">
                       {chapter.topicsEn.map((t) => (
                         <li key={t}>{t}</li>
                       ))}
@@ -349,10 +349,7 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
                   </div>
 
                   {chapterGrammar.map((g) => (
-                    <article
-                      key={g.id}
-                      className="rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-4"
-                    >
+                    <article key={g.id} className="py-5">
                       {g.titleLu && (
                         <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--accent)]">
                           {g.titleLu}
@@ -368,16 +365,16 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
                         {g.explanationEn}
                       </p>
                       {g.bullets && (
-                        <ul className="mt-2.5 space-y-1 rounded-lg bg-[var(--bg-canvas)] p-3 text-xs text-[var(--ink-primary)]">
+                        <ul className="mt-2.5 space-y-1 border-l-2 border-[var(--border-strong)] pl-3 text-xs text-[var(--ink-primary)]">
                           {g.bullets.map((b) => (
                             <li key={b} className="leading-relaxed">
-                              • {b}
+                              {b}
                             </li>
                           ))}
                         </ul>
                       )}
                       {g.examples.length > 0 && (
-                        <div className="mt-3 space-y-1.5 border-t border-[var(--border)] pt-2.5">
+                        <div className="mt-3 space-y-1.5">
                           {g.examples.map((ex) => (
                             <div
                               key={ex.lu}
