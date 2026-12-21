@@ -18,6 +18,59 @@ export interface LodLookupResult {
   idiomNote?: string;
 }
 
+export interface SentenceTranslationResult {
+  text: string | null;
+  googleUrl: string;
+  error?: boolean;
+}
+
+export function getGoogleTranslateWebUrl(
+  query: string,
+  direction: TranslateDirection
+): string {
+  const sl = direction === 'lb-en' ? 'lb' : 'en';
+  const tl = direction === 'lb-en' ? 'en' : 'lb';
+  return `https://translate.google.com/?sl=${sl}&tl=${tl}&text=${encodeURIComponent(query)}&op=translate`;
+}
+
+/**
+ * Fast full-sentence text translation via Google Translate (text only — NEVER TTS).
+ * Runs independently in parallel with LOD.lu word-by-word lookup so the user
+ * gets an instant sentence overview while LOD.lu details load.
+ */
+export async function fetchGoogleSentenceTranslation(
+  rawQuery: string,
+  direction: TranslateDirection
+): Promise<SentenceTranslationResult> {
+  const q = rawQuery.trim();
+  const googleUrl = getGoogleTranslateWebUrl(q, direction);
+  if (!q) return { text: null, googleUrl };
+
+  const sl = direction === 'lb-en' ? 'lb' : 'en';
+  const tl = direction === 'lb-en' ? 'en' : 'lb';
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&q=${encodeURIComponent(q)}`;
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return { text: null, googleUrl, error: true };
+
+    const data = (await res.json()) as unknown[];
+    const segments = Array.isArray(data?.[0]) ? (data[0] as unknown[]) : [];
+    const translated = segments
+      .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+      .join('')
+      .trim();
+
+    if (!translated) return { text: null, googleUrl, error: true };
+    return { text: translated, googleUrl };
+  } catch {
+    return { text: null, googleUrl, error: true };
+  }
+}
+
 function extractStr(val: unknown): string | undefined {
   return typeof val === 'string' && val.trim() ? val.trim() : undefined;
 }

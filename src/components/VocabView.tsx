@@ -35,7 +35,8 @@ type PracticeMode = 'table' | 'flashcard' | 'typing';
 type SessionSize = 10 | 20 | 'all';
 
 const MAIN_CHAPTERS = CHAPTERS.filter((c) => !c.isReview);
-const ACCENTS = ['ë', 'é', 'ä', '’'];
+const ACCENTS_LOWER = ['ä', 'ë', 'é', 'è', 'ê', 'à', 'â', 'ç', 'ô', 'ö', 'ü', '’'];
+const ACCENTS_UPPER = ['Ä', 'Ë', 'É', 'È', 'Ê', 'À', 'Â', 'Ç', 'Ô', 'Ö', 'Ü'];
 
 function normalizeAnswer(raw: string): string {
   return raw
@@ -83,8 +84,9 @@ export const VocabView: React.FC<VocabViewProps> = ({
   const [flipped, setFlipped] = useState(false);
   const [shuffleSeed, setShuffleSeed] = useState(0);
 
-  // Popup detail card state
+  // Popup detail card & delete confirmation state
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<VocabItem | null>(null);
 
   // Typing mode state
   const [typedInput, setTypedInput] = useState('');
@@ -499,7 +501,8 @@ export const VocabView: React.FC<VocabViewProps> = ({
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                onDeleteCustom(v.id);
+                                playSelect();
+                                setPendingDelete(v);
                               }}
                               className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                               title="Delete word"
@@ -768,17 +771,31 @@ export const VocabView: React.FC<VocabViewProps> = ({
                             : 'border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--ink-primary)] focus:border-[var(--accent)]'
                       }`}
                     />
-                    <div className="mt-2 flex items-center justify-center gap-1.5">
-                      {ACCENTS.map((ch) => (
-                        <button
-                          key={ch}
-                          type="button"
-                          onClick={() => setTypedInput((prev) => prev + ch)}
-                          className="rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                        >
-                          {ch}
-                        </button>
-                      ))}
+                    <div className="mt-2.5 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-center gap-1">
+                        {ACCENTS_LOWER.map((ch) => (
+                          <button
+                            key={ch}
+                            type="button"
+                            onClick={() => setTypedInput((prev) => prev + ch)}
+                            className="rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                          >
+                            {ch}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-center gap-1">
+                        {ACCENTS_UPPER.map((ch) => (
+                          <button
+                            key={ch}
+                            type="button"
+                            onClick={() => setTypedInput((prev) => prev + ch)}
+                            className="rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                          >
+                            {ch}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
 
@@ -872,6 +889,53 @@ export const VocabView: React.FC<VocabViewProps> = ({
             : undefined
         }
       />
+
+      {/* Delete Confirmation Modal */}
+      {pendingDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/25 backdrop-blur-[1px]"
+            onClick={() => setPendingDelete(null)}
+          />
+          <div className="relative z-10 w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-5 shadow-xl">
+            <h3 className="font-display text-lg font-semibold text-[var(--ink-primary)]">
+              Delete this word?
+            </h3>
+            <p className="mt-2 text-sm text-[var(--ink-secondary)]">
+              Are you sure you want to delete{' '}
+              <strong className="text-[var(--ink-primary)]">
+                {pendingDelete.article ? `${pendingDelete.article} ` : ''}
+                {pendingDelete.lu}
+              </strong>{' '}
+              ({pendingDelete.en})? This cannot be undone.
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  playSelect();
+                  setPendingDelete(null);
+                }}
+                className="rounded-full border border-[var(--border)] px-4 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playRate('again');
+                  onDeleteCustom(pendingDelete.id);
+                  if (detailId === pendingDelete.id) setDetailId(null);
+                  setPendingDelete(null);
+                }}
+                className="rounded-full bg-[var(--danger)] px-4 py-1.5 text-xs font-medium text-white hover:opacity-90"
+              >
+                Yes, delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

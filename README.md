@@ -1,8 +1,15 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.1.2)
+# Luxem A1 — Personal Study Companion (PATCH 1.1.3)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.1.2
+## What’s New in PATCH 1.1.3
+
+- **Delete confirmation modal:** Deleting a custom word in `VocabView` now always asks for confirmation before removing it.
+- **Full upper & lowercase accent bar in Typing mode:** Added complete Luxembourgish and loanword accents (`ä ë é è ê à â ç ô ö ü ’` and `Ä Ë É È Ê À Â Ç Ô Ö Ü`) directly below the typing input.
+- **Removed `Recent:` history from Translator.**
+- **Parallel sentence translation + progressive `LOD.lu` word breakdown:** Full sentences now load first via **Google Translate** (text-only — zero English TTS) while **every word** resolves independently and progressively from **`LOD.lu`** in parallel so the user sees the full meaning immediately.
+
+## Previous Highlights (PATCH 1.1.2)
 
 - **New `Translator` tab (`TranslatorView.tsx` + `src/utils/lodTranslate.ts`):** Bidirectional **Luxembourgish → English** and **English → Luxembourgish** dictionary lookup powered strictly by **`LOD.lu`** (`/api/en/search`, `/api/en/translations`, `/api/en/entry/{id}`), curated everyday idioms (`Wéi geet et?`, `Keng Ursaach`, `Et ass mer egal`, `Ech hunn Honger / Duuscht`, etc.), and your full A1 vocabulary + `CMD` index — **zero Google Translate**.
 - **Rich result cards:** Native `LOD.lu` speaker button, IPA, gender `?` tooltip, idiom notes, Copy button, direct `LOD.lu` article link (`/artikel/{ID}?lemma=...`), accent buttons (`ë é ä ’`), quick examples, and recent lookup chips.

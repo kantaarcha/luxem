@@ -281,7 +281,7 @@ export default function App() {
               A1
             </span>
             <span className="hidden text-[10px] font-medium text-[var(--ink-muted)] sm:inline">
-              v1.1.2
+              v1.1.3
             </span>
           </button>
         </div>

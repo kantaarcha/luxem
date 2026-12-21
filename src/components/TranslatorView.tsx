@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   Search,
@@ -10,11 +10,14 @@ import {
 } from 'lucide-react';
 import type { VocabItem } from '../types';
 import {
+  fetchGoogleSentenceTranslation,
+  getGoogleTranslateWebUrl,
   lookupLodDictionary,
   type LodLookupResult,
+  type SentenceTranslationResult,
   type TranslateDirection,
 } from '../utils/lodTranslate';
-import { getLodUrl } from '../utils/tts';
+import { getLodUrl, splitTermsForLod } from '../utils/tts';
 import { playSelect } from '../utils/sfx';
 import { SpeakButton } from './SpeakButton';
 import { AbbrHint } from './AbbrHint';
@@ -23,57 +26,117 @@ interface TranslatorViewProps {
   allVocab: VocabItem[];
 }
 
-const ACCENTS = ['ë', 'é', 'ä', '’'];
+const ACCENTS_LOWER = ['ä', 'ë', 'é', 'è', 'ê', 'à', 'â', 'ç', 'ô', 'ö', 'ü', '’'];
+const ACCENTS_UPPER = ['Ä', 'Ë', 'É', 'È', 'Ê', 'À', 'Â', 'Ç', 'Ô', 'Ö', 'Ü'];
 
 const QUICK_EXAMPLES_LB = [
   'Wierder',
   'Wéi geet et?',
+  'Ech kommen aus Thailand',
   'Entschëllegt',
   'Keng Ursaach',
   'Lauschtert',
-  'schaffen',
 ];
 
 const QUICK_EXAMPLES_EN = [
   'how are you',
+  'I live in Luxembourg',
   'thank you',
   'coffee',
   'hungry',
   'sorry',
-  'water',
 ];
+
+interface WordBreakdownItem {
+  term: string;
+  loading: boolean;
+  results: LodLookupResult[];
+}
 
 export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
   const [direction, setDirection] = useState<TranslateDirection>('lb-en');
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<LodLookupResult[]>([]);
   const [searchedQuery, setSearchedQuery] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [recent, setRecent] = useState<string[]>([]);
 
-  const runSearch = async (raw: string, dir: TranslateDirection = direction) => {
+  // Track A: Fast full-sentence translation (Google Translate text-only)
+  const [sentenceLoading, setSentenceLoading] = useState(false);
+  const [sentenceResult, setSentenceResult] =
+    useState<SentenceTranslationResult | null>(null);
+
+  // Track B: Parallel LOD.lu full/phrase lookup
+  const [lodLoading, setLodLoading] = useState(false);
+  const [results, setResults] = useState<LodLookupResult[]>([]);
+
+  // Track C: Progressive word-by-word LOD.lu breakdown for multi-word sentences
+  const [wordBreakdown, setWordBreakdown] = useState<WordBreakdownItem[]>([]);
+  const [breakdownTotal, setBreakdownTotal] = useState(0);
+  const [breakdownDone, setBreakdownDone] = useState(0);
+
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const runIdRef = useRef(0);
+
+  const runSearch = (raw: string, dir: TranslateDirection = direction) => {
     const trimmed = raw.trim();
     if (!trimmed) return;
     playSelect();
-    setLoading(true);
+
+    const myRunId = ++runIdRef.current;
     setSearchedQuery(trimmed);
 
-    const found = await lookupLodDictionary(trimmed, dir, allVocab);
-    setResults(found);
-    setLoading(false);
+    // Reset both tracks
+    setSentenceLoading(true);
+    setSentenceResult(null);
+    setLodLoading(true);
+    setResults([]);
+    setWordBreakdown([]);
+    setBreakdownDone(0);
+    setBreakdownTotal(0);
 
-    setRecent((prev) =>
-      [trimmed, ...prev.filter((x) => x.toLowerCase() !== trimmed.toLowerCase())].slice(0, 6)
-    );
+    // Track A: Full-sentence Google Translate (loads first independently!)
+    fetchGoogleSentenceTranslation(trimmed, dir).then((res) => {
+      if (runIdRef.current !== myRunId) return;
+      setSentenceResult(res);
+      setSentenceLoading(false);
+    });
+
+    // Track B: Whole phrase / word lookup on LOD.lu + A1 index
+    lookupLodDictionary(trimmed, dir, allVocab).then((found) => {
+      if (runIdRef.current !== myRunId) return;
+      setResults(found);
+      setLodLoading(false);
+    });
+
+    // Track C: Multi-word sentence breakdown — fetch EVERY word from LOD.lu in parallel
+    const words = splitTermsForLod(trimmed);
+    if (words.length >= 2) {
+      setBreakdownTotal(words.length);
+      setWordBreakdown(words.map((term) => ({ term, loading: true, results: [] })));
+
+      words.forEach((word, idx) => {
+        lookupLodDictionary(word, dir, allVocab).then((found) => {
+          if (runIdRef.current !== myRunId) return;
+          setWordBreakdown((prev) =>
+            prev.map((entry, i) =>
+              i === idx ? { ...entry, loading: false, results: found } : entry
+            )
+          );
+          setBreakdownDone((c) => c + 1);
+        });
+      });
+    }
   };
 
   const swapDirection = () => {
     playSelect();
+    runIdRef.current += 1;
     const nextDir: TranslateDirection = direction === 'lb-en' ? 'en-lb' : 'lb-en';
     setDirection(nextDir);
     setResults([]);
+    setSentenceResult(null);
+    setWordBreakdown([]);
     setSearchedQuery(null);
+    setSentenceLoading(false);
+    setLodLoading(false);
   };
 
   const handleCopy = (id: string, text: string) => {
@@ -90,13 +153,13 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
         {/* Header */}
         <div className="border-b border-[var(--border)] pb-5">
           <p className="text-xs font-semibold uppercase tracking-widest text-[var(--accent)]">
-            LOD.lu Dictionary Lookup
+            Dictionary & Sentence Translator
           </p>
           <h1 className="font-display mt-1 text-3xl font-semibold text-[var(--ink-primary)]">
             Luxembourgish ↔ English
           </h1>
           <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
-            Powered strictly by <strong>LOD.lu</strong> and curated A1 idioms — no Google Translate, so expressions stay accurate.
+            Full sentences load first via <strong>Google Translate</strong> while every word loads in parallel from <strong>LOD.lu</strong> for accurate dictionary meanings, idioms & native audio.
           </p>
         </div>
 
@@ -114,8 +177,11 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
                 type="button"
                 onClick={() => {
                   playSelect();
+                  runIdRef.current += 1;
                   setDirection('lb-en');
                   setResults([]);
+                  setSentenceResult(null);
+                  setWordBreakdown([]);
                   setSearchedQuery(null);
                 }}
                 className={`rounded-full px-3 py-1 transition ${
@@ -138,8 +204,11 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
                 type="button"
                 onClick={() => {
                   playSelect();
+                  runIdRef.current += 1;
                   setDirection('en-lb');
                   setResults([]);
+                  setSentenceResult(null);
+                  setWordBreakdown([]);
                   setSearchedQuery(null);
                 }}
                 className={`rounded-full px-3 py-1 transition ${
@@ -161,223 +230,343 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={
                   direction === 'lb-en'
-                    ? 'Type a Luxembourgish word or idiom (e.g. Wierder, Wéi geet et?)...'
-                    : 'Type an English word or phrase (e.g. how are you, hungry, water)...'
+                    ? 'Type a word or full sentence (e.g. Wierder, Ech kommen aus Thailand)...'
+                    : 'Type an English word or sentence (e.g. I live in Luxembourg)...'
                 }
                 className="w-full bg-transparent text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
               />
             </div>
             <button
               type="submit"
-              disabled={loading || !query.trim()}
+              disabled={!query.trim()}
               className="flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-medium text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-40"
             >
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Look up'}
+              Translate
             </button>
           </div>
 
           {/* Accent insert bar (LB->EN) + quick examples */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex flex-wrap items-center gap-1">
-              {direction === 'lb-en' && (
-                <>
-                  <span className="mr-0.5 text-[11px] text-[var(--ink-muted)]">Accents:</span>
-                  {ACCENTS.map((ch) => (
-                    <button
-                      key={ch}
-                      type="button"
-                      onClick={() => setQuery((prev) => prev + ch)}
-                      className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                    >
-                      {ch}
-                    </button>
-                  ))}
-                  <span className="mx-1.5 text-[var(--border-strong)]">|</span>
-                </>
-              )}
-              <span className="mr-0.5 text-[11px] text-[var(--ink-muted)]">Try:</span>
-              {suggestions.map((ex) => (
-                <button
-                  key={ex}
-                  type="button"
-                  onClick={() => {
-                    setQuery(ex);
-                    runSearch(ex);
-                  }}
-                  className="rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent)]"
-                >
-                  {ex}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {recent.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
-              <span>Recent:</span>
-              {recent.map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => {
-                    setQuery(r);
-                    runSearch(r);
-                  }}
-                  className="underline decoration-[var(--border-strong)] underline-offset-2 hover:text-[var(--accent)]"
-                >
-                  {r}
-                </button>
-              ))}
+          {direction === 'lb-en' && (
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-1">
+                {ACCENTS_LOWER.map((ch) => (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => setQuery((prev) => prev + ch)}
+                    className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  >
+                    {ch}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {ACCENTS_UPPER.map((ch) => (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => setQuery((prev) => prev + ch)}
+                    className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  >
+                    {ch}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
+
+          <div className="flex flex-wrap items-center gap-1 text-xs">
+            <span className="mr-0.5 text-[11px] text-[var(--ink-muted)]">Try:</span>
+            {suggestions.map((ex) => (
+              <button
+                key={ex}
+                type="button"
+                onClick={() => {
+                  setQuery(ex);
+                  runSearch(ex);
+                }}
+                className="rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent)]"
+              >
+                {ex}
+              </button>
+            ))}
+          </div>
         </form>
 
-        {/* Results */}
-        {loading ? (
-          <div className="flex items-center justify-center gap-2 py-12 text-sm text-[var(--ink-muted)]">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Searching LOD.lu & A1 index...
-          </div>
-        ) : searchedQuery !== null ? (
-          results.length === 0 ? (
-            <div className="border-t border-[var(--border)] py-10 text-center">
-              <BookOpen className="mx-auto mb-3 h-7 w-7 text-[var(--ink-muted)] opacity-60" />
-              <p className="text-sm font-medium text-[var(--ink-primary)]">
-                No exact match for “{searchedQuery}”
-              </p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                Check the spelling or search directly on the official LOD.lu dictionary:
-              </p>
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                {direction === 'lb-en' && (
-                  <a
-                    href={getLodUrl(searchedQuery)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-1.5 text-xs font-medium text-white hover:bg-[var(--accent-hover)]"
-                  >
-                    Open article on LOD.lu
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                )}
+        {/* Results area: Track A (Google sentence) loads first, Track B/C (LOD) load independently */}
+        {searchedQuery !== null ? (
+          <div className="space-y-6 border-t border-[var(--border)] pt-5">
+            {/* Track A: Full-Sentence Quick Translation (Google Translate text-only) */}
+            <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-canvas)] px-5 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+                  Full sentence translation · Google Translate
+                </p>
                 <a
-                  href="https://lod.lu/en/"
+                  href={
+                    sentenceResult?.googleUrl ||
+                    getGoogleTranslateWebUrl(searchedQuery, direction)
+                  }
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] px-4 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--bg-subtle)]"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ink-muted)] hover:text-[var(--accent)]"
                 >
-                  Search on LOD.lu
+                  Open Google Translate
                   <ExternalLink className="h-3 w-3" />
                 </a>
               </div>
-            </div>
-          ) : (
-            <div className="divide-y divide-[var(--border)] border-t border-b border-[var(--border)]">
-              {results.map((item) => {
-                const spoken = item.article ? `${item.article} ${item.lu}` : item.lu;
-                return (
-                  <article key={item.id} className="py-4">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {item.article && (
-                            <span className="text-xs font-medium text-[var(--accent)]">
-                              {item.article}
-                            </span>
-                          )}
-                          <h2 className="font-display text-xl font-semibold text-[var(--ink-primary)]">
-                            {item.lu}
-                          </h2>
-                          {item.gender && (
-                            <AbbrHint
-                              term={item.gender}
-                              className="rounded bg-[var(--bg-subtle)]"
-                            />
-                          )}
-                          {item.pos && (
-                            <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-medium uppercase text-[var(--ink-muted)]">
-                              {item.pos}
-                            </span>
-                          )}
-                          <SpeakButton text={spoken} />
-                        </div>
-                        {item.ipa && (
-                          <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-[var(--ink-muted)]">
-                            {item.ipa}
-                            <AbbrHint term="ipa" label="?" showIcon={false} />
-                          </p>
-                        )}
-                      </div>
 
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                            item.source === 'lod-api'
-                              ? 'bg-[var(--success-soft)] text-[var(--success)]'
-                              : 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                          }`}
-                        >
-                          {item.source === 'lod-api' ? 'LOD.lu API' : 'A1 LOD Index'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(item.id, spoken)}
-                          className="rounded-full p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent)]"
-                          title="Copy Luxembourgish"
-                        >
-                          {copiedId === item.id ? (
-                            <Check className="h-3.5 w-3.5 text-[var(--success)]" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" />
+              {sentenceLoading ? (
+                <div className="mt-2.5 flex items-center gap-2 text-sm text-[var(--ink-muted)]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Translating full sentence…
+                </div>
+              ) : sentenceResult?.text ? (
+                <div className="mt-2 flex items-start justify-between gap-3">
+                  <p className="font-display text-xl font-semibold text-[var(--ink-primary)]">
+                    {sentenceResult.text}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy('sentence', sentenceResult.text!)}
+                    className="shrink-0 rounded-full p-1.5 text-[var(--ink-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--accent)]"
+                    title="Copy translation"
+                  >
+                    {copiedId === 'sentence' ? (
+                      <Check className="h-4 w-4 text-[var(--success)]" />
+                    ) : (
+                      <Copy className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              ) : (
+                <p className="mt-2 text-xs text-[var(--ink-muted)]">
+                  Inline sentence preview unavailable — click “Open Google Translate” above, or inspect the LOD.lu dictionary entries below.
+                </p>
+              )}
+            </section>
+
+            {/* Track C: Word-by-word LOD.lu breakdown (for multi-word sentences) */}
+            {wordBreakdown.length >= 2 && (
+              <section>
+                <div className="mb-2 flex items-center justify-between">
+                  <h2 className="font-display text-lg font-semibold text-[var(--ink-primary)]">
+                    Word-by-word LOD.lu breakdown
+                  </h2>
+                  {breakdownDone < breakdownTotal && (
+                    <span className="inline-flex items-center gap-1.5 text-xs tabular-nums text-[var(--ink-muted)]">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      Loading LOD.lu ({breakdownDone}/{breakdownTotal})…
+                    </span>
+                  )}
+                </div>
+
+                <div className="divide-y divide-[var(--border)] border-t border-b border-[var(--border)]">
+                  {wordBreakdown.map((wb, idx) => {
+                    const top = wb.results[0];
+                    return (
+                      <div
+                        key={`${wb.term}-${idx}`}
+                        className="flex flex-col gap-1.5 py-3 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="w-5 text-[11px] tabular-nums text-[var(--ink-muted)]">
+                              {idx + 1}.
+                            </span>
+                            <span className="font-display text-base font-semibold text-[var(--ink-primary)]">
+                              {top?.lu || wb.term}
+                            </span>
+                            {top?.gender && (
+                              <AbbrHint
+                                term={top.gender}
+                                className="rounded bg-[var(--bg-subtle)]"
+                              />
+                            )}
+                            <SpeakButton text={top?.lu || wb.term} />
+                            {wb.loading ? (
+                              <span className="inline-flex items-center gap-1 text-xs text-[var(--ink-muted)]">
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                                Looking up…
+                              </span>
+                            ) : top ? (
+                              <span className="text-sm font-medium text-[var(--accent)]">
+                                — {top.en}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-[var(--ink-muted)]">
+                                — No local match
+                              </span>
+                            )}
+                          </div>
+                          {top?.ipa && (
+                            <p className="ml-6 text-[11px] text-[var(--ink-muted)]">
+                              {top.ipa}
+                            </p>
                           )}
-                        </button>
+                        </div>
+
                         <a
-                          href={item.lodUrl}
+                          href={top?.lodUrl || getLodUrl(wb.term)}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                          className="ml-6 inline-flex shrink-0 items-center gap-0.5 self-start rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] sm:ml-0 sm:self-auto"
                         >
                           LOD
                           <ExternalLink className="h-2.5 w-2.5" />
                         </a>
                       </div>
-                    </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
-                    <p className="mt-2 text-base font-semibold text-[var(--accent)]">
-                      {item.en}
-                    </p>
+            {/* Track B: Exact Phrase / Idiom & LOD.lu Dictionary Matches */}
+            <section>
+              <div className="mb-2 flex items-center justify-between">
+                <h2 className="font-display text-lg font-semibold text-[var(--ink-primary)]">
+                  LOD.lu Dictionary & Idioms
+                </h2>
+                {lodLoading && (
+                  <span className="inline-flex items-center gap-1.5 text-xs text-[var(--ink-muted)]">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Checking LOD.lu…
+                  </span>
+                )}
+              </div>
 
-                    {item.idiomNote && (
-                      <p className="mt-1 text-xs italic text-[var(--ink-muted)]">
-                        Idiom note: {item.idiomNote}
-                      </p>
-                    )}
+              {lodLoading && results.length === 0 ? (
+                <div className="py-6 text-xs text-[var(--ink-muted)]">
+                  Searching LOD.lu entries and idioms…
+                </div>
+              ) : results.length === 0 ? (
+                <div className="border-t border-[var(--border)] py-6 text-center">
+                  <BookOpen className="mx-auto mb-2 h-6 w-6 text-[var(--ink-muted)] opacity-60" />
+                  <p className="text-xs text-[var(--ink-muted)]">
+                    No direct LOD.lu dictionary entry matched the full text — check the word-by-word breakdown above or search directly on LOD.lu.
+                  </p>
+                  {direction === 'lb-en' && (
+                    <a
+                      href={getLodUrl(searchedQuery)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 inline-flex items-center gap-1 rounded-full border border-[var(--border)] px-3.5 py-1 text-xs font-medium text-[var(--accent)] hover:bg-[var(--bg-subtle)]"
+                    >
+                      Open on LOD.lu
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+              ) : (
+                <div className="divide-y divide-[var(--border)] border-t border-b border-[var(--border)]">
+                  {results.map((item) => {
+                    const spoken = item.article ? `${item.article} ${item.lu}` : item.lu;
+                    return (
+                      <article key={item.id} className="py-4">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {item.article && (
+                                <span className="text-xs font-medium text-[var(--accent)]">
+                                  {item.article}
+                                </span>
+                              )}
+                              <h3 className="font-display text-lg font-semibold text-[var(--ink-primary)]">
+                                {item.lu}
+                              </h3>
+                              {item.gender && (
+                                <AbbrHint
+                                  term={item.gender}
+                                  className="rounded bg-[var(--bg-subtle)]"
+                                />
+                              )}
+                              {item.pos && (
+                                <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-medium uppercase text-[var(--ink-muted)]">
+                                  {item.pos}
+                                </span>
+                              )}
+                              <SpeakButton text={spoken} />
+                            </div>
+                            {item.ipa && (
+                              <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-[var(--ink-muted)]">
+                                {item.ipa}
+                                <AbbrHint term="ipa" label="?" showIcon={false} />
+                              </p>
+                            )}
+                          </div>
 
-                    {item.exampleLu && (
-                      <div className="mt-2.5 flex items-start justify-between gap-2 border-l-2 border-[var(--border)] pl-3 text-xs text-[var(--ink-muted)]">
-                        <div>
-                          <span className="font-medium text-[var(--ink-secondary)]">
-                            {item.exampleLu}
-                          </span>
-                          {item.exampleEn && (
-                            <span className="block">{item.exampleEn}</span>
-                          )}
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                item.source === 'lod-api'
+                                  ? 'bg-[var(--success-soft)] text-[var(--success)]'
+                                  : 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                              }`}
+                            >
+                              {item.source === 'lod-api' ? 'LOD.lu API' : 'A1 LOD Index'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(item.id, spoken)}
+                              className="rounded-full p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent)]"
+                              title="Copy Luxembourgish"
+                            >
+                              {copiedId === item.id ? (
+                                <Check className="h-3.5 w-3.5 text-[var(--success)]" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                            <a
+                              href={item.lodUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                            >
+                              LOD
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </a>
+                          </div>
                         </div>
-                        <SpeakButton text={item.exampleLu} />
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          )
+
+                        <p className="mt-2 text-base font-semibold text-[var(--accent)]">
+                          {item.en}
+                        </p>
+
+                        {item.idiomNote && (
+                          <p className="mt-1 text-xs italic text-[var(--ink-muted)]">
+                            Idiom note: {item.idiomNote}
+                          </p>
+                        )}
+
+                        {item.exampleLu && (
+                          <div className="mt-2.5 flex items-start justify-between gap-2 border-l-2 border-[var(--border)] pl-3 text-xs text-[var(--ink-muted)]">
+                            <div>
+                              <span className="font-medium text-[var(--ink-secondary)]">
+                                {item.exampleLu}
+                              </span>
+                              {item.exampleEn && (
+                                <span className="block">{item.exampleEn}</span>
+                              )}
+                            </div>
+                            <SpeakButton text={item.exampleLu} />
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
         ) : (
           <div className="border-t border-[var(--border)] pt-6 text-xs leading-relaxed text-[var(--ink-muted)]">
             <p className="font-semibold text-[var(--ink-secondary)]">
-              Why LOD.lu instead of Google Translate?
+              Fast sentence overview + accurate LOD.lu breakdown
             </p>
             <p className="mt-1 max-w-2xl">
-              Luxembourgish idioms like <em>Wéi geet et?</em> or <em>Keng Ursaach</em> lose meaning when translated literally. Looking up lemmas and expressions directly against <strong>LOD.lu</strong> gives accurate dictionary definitions, grammatical gender, IPA, and native human audio.
+              Google Translate shows the full-sentence meaning immediately while every individual word loads independently from <strong>LOD.lu</strong> (including native audio, IPA, gender, and idiom notes).
             </p>
           </div>
         )}
