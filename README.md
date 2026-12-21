@@ -1,8 +1,13 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.0.5)
+# Luxem A1 — Personal Study Companion (PATCH 1.0.6)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.0.5
+## What’s New in PATCH 1.0.6
+
+- **Exact `LOD.lu` article URL format:** Switched all dictionary links from the broken `lod.lu/en/?q=...` path to `https://lod.lu/artikel/{LOD_ID}?lemma={encodeURIComponent(lemma)}` (e.g. `https://lod.lu/artikel/ENTSCHELLEGEN1?lemma=entsch%C3%ABllegen`).
+- **Smart noun/verb/adjective lemma resolution:** Added `LOD_LEMMA_MAP` (mapping conjugated verbs, imperatives, and textbook commands like `Entschëllegt` → `entschëllegen`, `Lauschtert` → `lauschteren`, `Schreift` → `schreiwen`) plus automatic candidate retries for unknown words (verb `-t/-st` → `-en`, plural `-en/-er/-s` → singular).
+
+## Previous Highlights (PATCH 1.0.5)
 
 - **Default A4 Fit-Page PDF view:** PDFs now open automatically in **Fit full page (A4)** mode using a live `ResizeObserver`, so the entire page width and height are visible with zero cropping on load, resize, or divider drag.
 - **Wider default PDF desk (`65% / 35%`):** Adjusted the default split ratio in `ChapterWorkspace` (giving the PDF more breathing room and shrinking the right companion panel slightly while remaining freely resizable).
