@@ -299,7 +299,9 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
           {!duplicate && assistNote && (
             <div
               className={`flex items-start justify-between gap-2 rounded-lg px-3 py-2 text-[11px] leading-snug ${
-                assistNote.source === 'lod-api' || assistNote.source === 'builtin-dict'
+                assistNote.source === 'lod-api' ||
+                assistNote.source === 'builtin-dict' ||
+                assistNote.source === 'live-translate'
                   ? 'bg-[var(--success-soft)] text-[var(--success)]'
                   : 'bg-[var(--accent-soft)] text-[var(--accent)]'
               }`}

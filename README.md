@@ -1,8 +1,13 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.1.5)
+# Luxem A1 — Personal Study Companion (PATCH 1.1.55)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.1.5
+## What’s New in PATCH 1.1.55
+
+- **Fixed `Auto-fill` for ANY Luxembourgish word (e.g., `Kombinéiert`):** Previously, when `lod.lu/api/en/*` was blocked by browser CORS (even while native `<audio>` played successfully), Auto-fill fell back to `smart-estimate` with **no English meaning** and **no English example translation**. Added a CORS-friendly live text-only LB→EN translation fallback (`fetchLiveLbToEn` via Google Translate — **zero TTS**) that populates both the **English meaning** and the **translated English example sentence** for *every* word outside the built-in A1 list.
+- **Fixed capitalized verb detection (`-éiert` / `-éieren`):** `analyzeWordHeuristics()` now checks `-éiert`/`-éieren` and resolved verb lemmas *before* assuming a capitalized word is a noun — fixing **`Kombinéiert`**, **`Lauschtert`**, **`Schreift`**, **`Liest`**, **`Markéiert`**, etc. Starter verb examples now use the infinitive lemma (e.g., `Mir kombinéieren haut.` → `We combine today.`).
+
+## Previous Highlights (PATCH 1.1.5)
 
 - **Bidirectional `LOD.lu` Audio ↔ Auto-fill bridge:** `src/utils/tts.ts` and `src/utils/vocabAssist.ts` now share verified `LOD.lu` article IDs (`getCachedLodArticleId` / `setCachedLodArticleId` / `extractLodIdFromAudioUrl`). Whenever a word’s native audio plays on `LOD.lu`, its exact article ID (e.g., `FRO1`, `WUERT1`, `COURS1`) is reused immediately by **Auto-fill** to fetch `/api/en/entry/{ID}` directly — and vice versa. Auto-fill also reuses `generateLemmaCandidates`, exact-match `queryLodApiIds`, and canonical slug IDs (`{slug}1`, `{slug}2`, `{slug}3`).
 

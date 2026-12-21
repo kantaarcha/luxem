@@ -157,6 +157,9 @@ const LOD_LEMMA_MAP: Record<string, string> = {
   sammelt: 'sammelen',
   bestellen: 'bestellen',
   bestellt: 'bestellen',
+  kombinéiert: 'kombinéieren',
+  kombineiert: 'kombinéieren',
+  kombinéieren: 'kombinéieren',
   a: 'an',
   e: 'een',
 
@@ -257,7 +260,12 @@ export function setCachedLodArticleId(rawTerm: string, articleId: string): void 
 export function resolveLemma(raw: string): string {
   const cleaned = cleanSingleTerm(raw).toLowerCase();
   if (!cleaned) return '';
-  return LOD_LEMMA_MAP[cleaned] ?? cleaned;
+  if (LOD_LEMMA_MAP[cleaned]) return LOD_LEMMA_MAP[cleaned];
+  // Very productive Luxembourgish verb class: -éieren (kombinéiert -> kombinéieren, reservéiert -> reservéieren)
+  if (cleaned.length > 5 && cleaned.endsWith('éiert')) {
+    return `${cleaned.slice(0, -1)}en`;
+  }
+  return cleaned;
 }
 
 /**

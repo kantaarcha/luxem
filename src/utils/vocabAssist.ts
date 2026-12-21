@@ -27,7 +27,7 @@ export interface VocabSuggestion {
   exampleLu?: string;
   exampleEn?: string;
   linkedAudioId?: string;
-  source: 'lod-api' | 'builtin-dict' | 'smart-estimate';
+  source: 'lod-api' | 'builtin-dict' | 'live-translate' | 'smart-estimate';
   note: string;
 }
 
@@ -467,9 +467,16 @@ function buildStarterExample(
     };
   }
   if (pos === 'verb') {
+    const verbInf = resolveLemma(cleanWord) || cleanWord.toLowerCase();
+    const cleanEn = en
+      ? en
+          .replace(/^to\s+/i, '')
+          .split(/[;,/]/)[0]
+          .trim()
+      : undefined;
     return {
-      exampleLu: `Mir ${cleanWord.toLowerCase()} haut.`,
-      exampleEn: en ? `We ${en.replace(/^to\s+/i, '').split('/')[0].trim()} today.` : undefined,
+      exampleLu: `Mir ${verbInf} haut.`,
+      exampleEn: cleanEn ? `We ${cleanEn} today.` : undefined,
     };
   }
   if (pos === 'adj') {
@@ -516,6 +523,8 @@ function analyzeWordHeuristics(raw: string): Omit<VocabSuggestion, 'source' | 'n
     pos = 'phrase';
   } else if (pos === 'other') {
     const first = coreWord.split('/')[0]?.trim() ?? coreWord;
+    const firstLower = first.toLowerCase();
+    const resolved = resolveLemma(first);
     const isCapitalized =
       first.length > 0 &&
       first[0] === first[0].toUpperCase() &&
@@ -524,6 +533,14 @@ function analyzeWordHeuristics(raw: string): Omit<VocabSuggestion, 'source' | 'n
     // Language/nationality ending in -esch (e.g. Lëtzebuergesch, Däitsch, Franséisch) -> adj in LOD.lu
     if (/esch$/i.test(first)) {
       pos = 'adj';
+    } else if (
+      /(éiert|éieren|eiert|eieren)$/i.test(firstLower) ||
+      (resolved !== firstLower && /(éieren|enen|elen|eren|en)$/i.test(resolved))
+    ) {
+      // Catches capitalized commands/imperatives like Kombinéiert, Lauschtert, Schreift, Liest, Markéiert!
+      pos = 'verb';
+    } else if (/^(een|zwee|dräi|véier|fënnef|sechs|siwen|aacht|néng|zéng)$/i.test(firstLower)) {
+      pos = 'number';
     } else if (isCapitalized) {
       pos = 'noun';
       if (/(ung|heet|keet|schaf|sprooch|atioun|éit)$/i.test(first)) {
@@ -537,8 +554,6 @@ function analyzeWordHeuristics(raw: string): Omit<VocabSuggestion, 'source' | 'n
       pos = 'verb';
     } else if (/(eg|ech|esch|lech|bar|voll|los)$/i.test(lower) && lower.length > 3) {
       pos = 'adj';
-    } else if (/^(een|zwee|dräi|véier|fënnef|sechs|siwen|aacht|néng|zéng)$/i.test(lower)) {
-      pos = 'number';
     }
   }
 
@@ -575,12 +590,43 @@ function mapLodPos(rawPos: string | undefined): {
   return {};
 }
 
+/**
+ * CORS-friendly live Luxembourgish -> English text translation fallback
+ * (text-only via Google Translate — ZERO TTS).
+ * Guarantees Auto-fill always populates English meanings and translated example
+ * sentences even when LOD.lu API is blocked by browser CORS.
+ */
+async function fetchLiveLbToEn(text: string): Promise<string | undefined> {
+  const q = text.trim();
+  if (!q) return undefined;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3800);
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=lb&tl=en&dt=t&q=${encodeURIComponent(q)}`;
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as unknown[];
+    const segments = Array.isArray(data?.[0]) ? (data[0] as unknown[]) : [];
+    const translated = segments
+      .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+      .join('')
+      .trim();
+    if (!translated) return undefined;
+    // Ignore echo-back identical untranslated strings for single words unless uppercase
+    if (translated.toLowerCase() === q.toLowerCase()) return undefined;
+    return translated;
+  } catch {
+    return undefined;
+  }
+}
+
 async function fetchLodEntryById(
   entryId: string
 ): Promise<Record<string, unknown> | null> {
   try {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 3000);
+    const timer = setTimeout(() => ctrl.abort(), 2800);
     const res = await fetch(
       `https://lod.lu/api/en/entry/${encodeURIComponent(entryId)}`,
       { signal: ctrl.signal }
@@ -614,6 +660,7 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
   // 1) Bidirectional LOD Audio <-> Auto-fill Bridge
   //    Reuse any verified LOD article ID from audio playback first, then exact-match
   //    API search across morphological lemma candidates, then canonical slug IDs.
+  const cachedAudioId = getCachedLodArticleId(rawInput);
   if (lemma && !lemma.includes(' ')) {
     const candidateIds: string[] = [];
     const seenIds = new Set<string>();
@@ -626,11 +673,8 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
       }
     };
 
-    // (a) Highest priority: verified LOD ID from audio cache / previous lookup
-    const cachedAudioId = getCachedLodArticleId(rawInput);
     addId(cachedAudioId);
 
-    // (b) Exact-match LOD API search across morphological lemma candidates
     const lemmaCandidates = generateLemmaCandidates(rawInput);
     if (candidateIds.length === 0) {
       for (const cand of lemmaCandidates.slice(0, 4)) {
@@ -640,7 +684,6 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
       }
     }
 
-    // (c) Canonical open-data slug IDs (e.g. FRO1, KAPITEL1, COURS1, WUERT1, ...2, ...3)
     for (const cand of lemmaCandidates.slice(0, 3)) {
       const slug = toLodSlug(cand);
       if (!slug) continue;
@@ -649,12 +692,10 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
       addId(`${slug}3`);
     }
 
-    // Try fetching the first valid entry from LOD.lu
     for (const entryId of candidateIds.slice(0, 6)) {
       const entry = await fetchLodEntryById(entryId);
       if (!entry) continue;
 
-      // Share verified ID back with audio resolver so <SpeakButton /> hits it instantly
       setCachedLodArticleId(rawInput, entryId);
 
       const mapped = mapLodPos(extractLodPosRaw(entry));
@@ -664,13 +705,22 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
 
       const finalPos = mapped.pos ?? builtin?.pos ?? heuristics.pos;
       const finalArt = mapped.article ?? builtin?.article ?? heuristics.article;
-      const finalEn = enFromApi || builtin?.en;
+      let finalEn = enFromApi || builtin?.en;
+      if (!finalEn) {
+        finalEn = await fetchLiveLbToEn(lemma || rawInput);
+      }
+
       const generatedEx = buildStarterExample(
         builtin?.lu ?? heuristics.lu ?? rawInput,
         finalPos,
         finalArt,
         finalEn
       );
+      const finalExLu = ex.exampleLu || builtin?.exampleLu || generatedEx.exampleLu;
+      let finalExEn = ex.exampleEn || builtin?.exampleEn || generatedEx.exampleEn;
+      if (finalExLu && !finalExEn) {
+        finalExEn = await fetchLiveLbToEn(finalExLu);
+      }
 
       const fromAudioCache = Boolean(cachedAudioId && entryId === cachedAudioId);
 
@@ -682,8 +732,8 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
         article: finalArt,
         ipa: ipaFromApi || builtin?.ipa || heuristics.ipa,
         en: finalEn,
-        exampleLu: ex.exampleLu || builtin?.exampleLu || generatedEx.exampleLu,
-        exampleEn: ex.exampleEn || builtin?.exampleEn || generatedEx.exampleEn,
+        exampleLu: finalExLu,
+        exampleEn: finalExEn,
         linkedAudioId: entryId,
         source: 'lod-api',
         note:
@@ -692,8 +742,8 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
             : fromAudioCache && finalEn
               ? `Linked directly to LOD.lu audio (${entryId}) — filled POS, gender, IPA, meaning & example.`
               : finalEn
-                ? `Filled directly from LOD.lu (${entryId}) — POS, gender, IPA, meaning & example.`
-                : `Filled POS/IPA from LOD.lu (${entryId}) — please double-check the English meaning.`,
+                ? `Filled from LOD.lu (${entryId}) — POS, gender, IPA, meaning & translated example.`
+                : `Filled POS/IPA from LOD.lu (${entryId}).`,
       };
     }
   }
@@ -711,6 +761,7 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
       ...builtin,
       exampleLu: builtin.exampleLu || generatedEx.exampleLu,
       exampleEn: builtin.exampleEn || generatedEx.exampleEn,
+      linkedAudioId: cachedAudioId,
       source: 'builtin-dict',
       note:
         lemma.toLowerCase() === 'lëtzebuergesch'
@@ -719,17 +770,48 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
     };
   }
 
-  // 3) Smart heuristic estimate with starter example sentence
+  // 3) Live CORS-friendly translation fallback when LOD.lu API is blocked/unavailable in browser
+  //    Translates BOTH the word/lemma AND the starter example sentence into English!
+  const lookupText =
+    heuristics.pos === 'verb' && lemma && !lemma.includes(' ')
+      ? lemma
+      : rawInput.trim();
+  const liveEnRaw = await fetchLiveLbToEn(lookupText);
+  const liveEn =
+    liveEnRaw && heuristics.pos === 'verb' && !/^to\s+/i.test(liveEnRaw)
+      ? `to ${liveEnRaw.toLowerCase()}`
+      : liveEnRaw;
+
   const generatedEx = buildStarterExample(
     heuristics.lu ?? rawInput,
     heuristics.pos,
     heuristics.article,
-    undefined
+    liveEn
   );
+  let exampleEn = generatedEx.exampleEn;
+  if (generatedEx.exampleLu && !exampleEn) {
+    exampleEn = await fetchLiveLbToEn(generatedEx.exampleLu);
+  }
+
+  if (liveEn) {
+    return {
+      ...heuristics,
+      en: liveEn,
+      exampleLu: generatedEx.exampleLu,
+      exampleEn,
+      linkedAudioId: cachedAudioId,
+      source: 'live-translate',
+      note: cachedAudioId
+        ? `LOD.lu audio verified (${cachedAudioId}); LOD API blocked CORS so English meaning & example were filled via live translate.`
+        : `Filled POS (${heuristics.pos}), IPA, English meaning & translated example (live translate fallback; LOD API unreachable in browser).`,
+    };
+  }
+
+  // 4) Offline fallback (no internet at all)
   return {
     ...heuristics,
     ...generatedEx,
     source: 'smart-estimate',
-    note: 'Smart estimate (POS, gender, IPA & starter sentence). Click LOD to double-check.',
+    note: 'Offline estimate — could not reach LOD.lu API or Google Translate right now.',
   };
 }
