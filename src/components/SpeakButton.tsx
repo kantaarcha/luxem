@@ -63,7 +63,7 @@ export const SpeakButton: React.FC<SpeakButtonProps> = ({
         result.missingTerms.length > 0
           ? result.missingTerms
           : splitTermsForLod(text);
-      setMissingTerms(fallbackTerms.slice(0, 3));
+      setMissingTerms(fallbackTerms);
       setStatus('fallback');
       setTimeout(() => setStatus('idle'), 7000);
     }

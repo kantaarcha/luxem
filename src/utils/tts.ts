@@ -81,22 +81,13 @@ const LOD_LEMMA_MAP: Record<string, string> = {
   vergläicht: 'vergläichen',
   spillt: 'spillen',
   sammelt: 'sammelen',
-  // Multi-word common phrases mapped to primary lookup lemma
-  'wéi geet et': 'goen',
-  'wann ech gelift': 'gelift',
-  'wéi vill kascht dat': 'kaschten',
-  'wéi spéit ass et': 'spéit',
-  'et reent': 'reenen',
-  'd’sonn schéngt': 'schéngen',
-  'd sonn schéngt': 'schéngen',
-  'spadséieren goen': 'spadséieren',
-  'lauschtert a schwätzt no': 'noschwätzen',
-  'spillt den dialog': 'spillen',
+  // Keep single-word mappings only so multi-word phrases are ALWAYS read word-by-word
 };
 
 export function cleanSingleTerm(raw: string): string {
   return raw
-    .replace(/^(d’|d'|den|de|eng|een|e)\s+/i, '')
+    .replace(/^(d’|d')\s*/i, '')
+    .replace(/^(den|de|eng|een|e)\s+/i, '')
     .replace(/[.?!,;:'"()]+/g, '')
     .trim();
 }
@@ -206,10 +197,9 @@ export function stopSpeaking(): void {
 
 /**
  * Splits a Luxembourgish entry into lookup terms for LOD.lu:
- * - If it contains `/` (e.g. "Bus / Tram / Zuch", "jo / neen"), split on `/` and keep up to 4 terms.
- * - Else if the whole phrase maps in LOD_LEMMA_MAP (e.g. "Kräizt un" -> "ukräizen"), return that lemma.
- * - Else if it has 2–3 words (e.g. "et reent"), return each word sequentially.
- * - Else return the single cleaned headword.
+ * - ALWAYS reads EVERY word/variant (no 3-word or 4-term limit).
+ * - If it contains `/` (e.g. "Bus / Tram / Zuch", "jo / neen"), split on `/` and keep every part.
+ * - Otherwise split on whitespace and return every word sequentially (e.g. "Wéi geet et?" -> ["Wéi", "geet", "et"]).
  */
 export function splitTermsForLod(rawText: string): string[] {
   const trimmed = rawText.trim();
@@ -218,28 +208,20 @@ export function splitTermsForLod(rawText: string): string[] {
   if (trimmed.includes('/')) {
     return trimmed
       .split('/')
-      .map((part) => cleanSingleTerm(part))
-      .filter((part) => part.length > 0)
-      .slice(0, 4);
+      .flatMap((part) => {
+        const words = part
+          .replace(/^(d’|d'|den|de|eng|een|e)\s+/i, '')
+          .split(/\s+/)
+          .map((w) => cleanSingleTerm(w))
+          .filter((w) => w.length > 0);
+        return words;
+      });
   }
 
-  const normalized = cleanSingleTerm(trimmed).toLowerCase();
-  if (LOD_LEMMA_MAP[normalized]) {
-    return [LOD_LEMMA_MAP[normalized]];
-  }
-
-  const words = trimmed
-    .replace(/^(d’|d'|den|de|eng|een|e)\s+/i, '')
+  return trimmed
     .split(/\s+/)
     .map((w) => cleanSingleTerm(w))
     .filter((w) => w.length > 0);
-
-  if (words.length >= 1 && words.length <= 3) {
-    return words;
-  }
-
-  // Longer sentence (> 3 words): no single LOD lemma audio — caller offers Sproochmaschinn
-  return [];
 }
 
 function tryPlayAudioUrl(url: string): Promise<boolean> {

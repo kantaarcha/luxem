@@ -1,8 +1,13 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.0.6)
+# Luxem A1 — Personal Study Companion (PATCH 1.0.65)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.0.6
+## What’s New in PATCH 1.0.65
+
+- **Read EVERY word in multi-word phrases (no caps):** Removed the 3-word sentence cap and 4-term slash cap in `splitTermsForLod` and removed multi-word phrase collapses from `LOD_LEMMA_MAP`. Phrases like `Wéi geet et?`, `Wann ech gelift`, or 4–6+ word sentences now resolve and play **every sub-word sequentially** from `LOD.lu` (and show all missing `LOD:` links if any cannot play inline).
+- **Attached `d’` article stripping:** Words like `d’Sonn` or `d’Gare` inside phrases now resolve cleanly to `Sonn` / `Gare` for `LOD.lu` lookups.
+
+## Previous Highlights (PATCH 1.0.6)
 
 - **Exact `LOD.lu` article URL format:** Switched all dictionary links from the broken `lod.lu/en/?q=...` path to `https://lod.lu/artikel/{LOD_ID}?lemma={encodeURIComponent(lemma)}` (e.g. `https://lod.lu/artikel/ENTSCHELLEGEN1?lemma=entsch%C3%ABllegen`).
 - **Smart noun/verb/adjective lemma resolution:** Added `LOD_LEMMA_MAP` (mapping conjugated verbs, imperatives, and textbook commands like `Entschëllegt` → `entschëllegen`, `Lauschtert` → `lauschteren`, `Schreift` → `schreiwen`) plus automatic candidate retries for unknown words (verb `-t/-st` → `-en`, plural `-en/-er/-s` → singular).
