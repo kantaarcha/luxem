@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
-import { X, Plus } from 'lucide-react';
+import { X, Plus, Sparkles, Loader2, ExternalLink } from 'lucide-react';
 import { CHAPTERS } from '../data/a1/chapters';
 import type { VocabItem } from '../types';
+import { getLodUrl } from '../utils/tts';
+import { suggestVocabDetails } from '../utils/vocabAssist';
+import { playSelect } from '../utils/sfx';
 import { AbbrHint } from './AbbrHint';
 
 interface AddVocabModalProps {
@@ -28,8 +31,36 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
   const [pos, setPos] = useState<VocabItem['pos']>('noun');
   const [exampleLu, setExampleLu] = useState('');
   const [exampleEn, setExampleEn] = useState('');
+  const [assisting, setAssisting] = useState(false);
+  const [assistNote, setAssistNote] = useState<{
+    text: string;
+    source: 'lod-api' | 'smart-estimate';
+  } | null>(null);
 
   if (!open) return null;
+
+  const handleAutoFill = async () => {
+    const input = lu.trim();
+    if (!input) return;
+    playSelect();
+    setAssisting(true);
+    setAssistNote(null);
+
+    try {
+      const suggestion = await suggestVocabDetails(input);
+      if (suggestion.article && !article.trim()) setArticle(suggestion.article);
+      if (suggestion.lu && suggestion.article && suggestion.lu !== input) {
+        setLu(suggestion.lu);
+      }
+      if (suggestion.pos) setPos(suggestion.pos);
+      if (suggestion.gender) setGender(suggestion.gender);
+      if (suggestion.ipa) setIpa(suggestion.ipa);
+      if (suggestion.en && !en.trim()) setEn(suggestion.en);
+      setAssistNote({ text: suggestion.note, source: suggestion.source });
+    } finally {
+      setAssisting(false);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,6 +85,7 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
     setEn('');
     setExampleLu('');
     setExampleEn('');
+    setAssistNote(null);
     onClose();
   };
 
@@ -80,9 +112,25 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
         <div className="space-y-3 p-5">
           <div className="grid grid-cols-3 gap-2.5">
             <div className="col-span-2">
-              <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
-                Luxembourgish *
-              </label>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="text-xs font-medium text-[var(--ink-secondary)]">
+                  Luxembourgish *
+                </label>
+                <button
+                  type="button"
+                  onClick={handleAutoFill}
+                  disabled={!lu.trim() || assisting}
+                  className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white disabled:opacity-40"
+                  title="Auto-fill IPA, part of speech, and gender using LOD.lu + smart analysis"
+                >
+                  {assisting ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3 w-3" />
+                  )}
+                  Auto-fill
+                </button>
+              </div>
               <input
                 required
                 autoFocus
@@ -118,6 +166,27 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
               />
             </div>
           </div>
+
+          {assistNote && (
+            <div
+              className={`flex items-start justify-between gap-2 rounded-lg px-3 py-2 text-[11px] leading-snug ${
+                assistNote.source === 'lod-api'
+                  ? 'bg-[var(--success-soft)] text-[var(--success)]'
+                  : 'bg-[var(--accent-soft)] text-[var(--accent)]'
+              }`}
+            >
+              <span>{assistNote.text}</span>
+              <a
+                href={getLodUrl(lu)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex shrink-0 items-center gap-0.5 font-semibold hover:underline"
+              >
+                LOD
+                <ExternalLink className="h-2.5 w-2.5" />
+              </a>
+            </div>
+          )}
 
           <div>
             <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
@@ -169,11 +238,14 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
                 Part of speech
               </label>
               <div className="flex flex-wrap gap-1">
-                {(['noun', 'verb', 'phrase', 'adj', 'other'] as const).map((p) => (
+                {(['noun', 'verb', 'phrase', 'adj', 'number', 'other'] as const).map((p) => (
                   <button
                     key={p}
                     type="button"
-                    onClick={() => setPos(p)}
+                    onClick={() => {
+                      playSelect();
+                      setPos(p);
+                    }}
                     className={`rounded-full border px-2.5 py-0.5 text-xs ${
                       pos === p
                         ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-medium text-[var(--accent)]'
@@ -196,7 +268,10 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
                     <button
                       key={g}
                       type="button"
-                      onClick={() => setGender((prev) => (prev === g ? '' : g))}
+                      onClick={() => {
+                        playSelect();
+                        setGender((prev) => (prev === g ? '' : g));
+                      }}
                       className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase ${
                         gender === g
                           ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'

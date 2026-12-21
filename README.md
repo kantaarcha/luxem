@@ -1,8 +1,14 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.0.7)
+# Luxem A1 — Personal Study Companion (PATCH 1.0.8)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.0.7
+## What’s New in PATCH 1.0.8
+
+- **Smart Auto-fill in Add Word (`src/utils/vocabAssist.ts`):** Type any Luxembourgish word and click **Auto-fill** to populate IPA, part of speech (`noun` / `verb` / `adj` / `phrase` / `number`), article, and gender — trying the official `LOD.lu` Public API first and falling back cleanly to offline Luxembourgish heuristics.
+- **Word Detail Popup Card (`VocabDetailModal.tsx`):** Click any vocabulary word in the **Table** or **Chapter Workspace** to focus on that single word with large `Playfair Display` typography, IPA, native `LOD.lu` audio, example sentence, Copy, `LOD.lu` link, quick mastery rating, and `← / →` navigation.
+- **Typing Practice & Flexible Practice Decks (`VocabView.tsx`):** Practice via **Flashcards** or **Typing** (with accent buttons `ë é ä ’`, hints, and live score). Build custom sessions by picking **10 words**, **20 words**, or **All**, and selecting **1–2 chapters** (`K1`–`K6`) plus **Again only** and **Shuffle**.
+
+## Previous Highlights (PATCH 1.0.7)
 
 - **Elegant subtle UI sound effects (no settings clutter):** Added a lightweight Web Audio API synthesizer (`src/utils/sfx.ts`) providing soft tactile clicks for navigation/tabs, a silky paper-flip sound for Flashcards, and warm subtle chimes for `Again / Good / Easy` ratings.
 - **New 1:1 transparent `Lu.` icon (dark-mode ready):** Updated `public/favicon.png`, `public/apple-touch-icon.png`, and `public/logo.png` to a clean serif **`Lu.`** monogram in steel blue (`#3478B5`) and vermilion red (`#DC4C46`) with transparent background — crisp on both light and dark browser tabs. The webpage header wordmark remains unchanged.

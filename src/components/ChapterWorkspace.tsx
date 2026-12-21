@@ -15,11 +15,12 @@ import {
 import type { Chapter, ChapterProgress, VocabItem } from '../types';
 import { GRAMMAR_POINTS } from '../data/a1/grammar';
 import { getLodUrl } from '../utils/tts';
-import { playSelect, playToggle } from '../utils/sfx';
+import { playFlip, playSelect, playToggle } from '../utils/sfx';
 import { PdfPane } from './PdfPane';
 import { AudioBar } from './AudioBar';
 import { SpeakButton } from './SpeakButton';
 import { AbbrHint } from './AbbrHint';
+import { VocabDetailModal } from './VocabDetailModal';
 
 type CompanionTab = 'vocab' | 'grammar' | 'notes' | 'links';
 
@@ -59,6 +60,7 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
   const [showCompanion, setShowCompanion] = useState(true);
   const [splitPercent, setSplitPercent] = useState(65);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
 
@@ -267,7 +269,11 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
                         return (
                           <div
                             key={v.id}
-                            className="py-3 first:pt-1"
+                            onClick={() => {
+                              playFlip();
+                              setDetailId(v.id);
+                            }}
+                            className="cursor-pointer rounded-lg px-2 py-3 transition first:pt-1.5 hover:bg-[var(--bg-subtle)]/60"
                           >
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex flex-wrap items-center gap-1">
@@ -291,7 +297,10 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
                               <div className="flex shrink-0 items-center gap-0.5">
                                 <button
                                   type="button"
-                                  onClick={() => handleCopy(v.id, displayWord)}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleCopy(v.id, displayWord);
+                                  }}
                                   className="rounded-full p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent)]"
                                   title="Copy word"
                                 >
@@ -506,6 +515,33 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
         sdlUrl={chapter.sdlUrl}
         playlist={audioPlaylist}
         onSelectPlaylist={onSelectAudioPlaylist}
+      />
+
+      <VocabDetailModal
+        item={detailId ? filteredVocab.find((v) => v.id === detailId) ?? null : null}
+        onClose={() => setDetailId(null)}
+        onPrev={
+          filteredVocab.length > 1 && detailId
+            ? () => {
+                const idx = filteredVocab.findIndex((v) => v.id === detailId);
+                if (idx >= 0) {
+                  setDetailId(
+                    filteredVocab[(idx - 1 + filteredVocab.length) % filteredVocab.length].id
+                  );
+                }
+              }
+            : undefined
+        }
+        onNext={
+          filteredVocab.length > 1 && detailId
+            ? () => {
+                const idx = filteredVocab.findIndex((v) => v.id === detailId);
+                if (idx >= 0) {
+                  setDetailId(filteredVocab[(idx + 1) % filteredVocab.length].id);
+                }
+              }
+            : undefined
+        }
       />
     </div>
   );

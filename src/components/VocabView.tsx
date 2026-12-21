@@ -3,6 +3,7 @@ import {
   Plus,
   Layers,
   Table2,
+  Keyboard,
   Trash2,
   RotateCw,
   ChevronLeft,
@@ -10,6 +11,9 @@ import {
   Search,
   Shuffle,
   ExternalLink,
+  CheckCircle2,
+  XCircle,
+  Lightbulb,
 } from 'lucide-react';
 import { CHAPTERS } from '../data/a1/chapters';
 import type { FlashcardRating, VocabItem } from '../types';
@@ -17,6 +21,7 @@ import { getLodUrl } from '../utils/tts';
 import { playFlip, playRate, playSelect } from '../utils/sfx';
 import { SpeakButton } from './SpeakButton';
 import { AbbrHint } from './AbbrHint';
+import { VocabDetailModal } from './VocabDetailModal';
 
 interface VocabViewProps {
   allVocab: VocabItem[];
@@ -26,6 +31,42 @@ interface VocabViewProps {
   onOpenAddVocab: () => void;
 }
 
+type PracticeMode = 'table' | 'flashcard' | 'typing';
+type SessionSize = 10 | 20 | 'all';
+
+const MAIN_CHAPTERS = CHAPTERS.filter((c) => !c.isReview);
+const ACCENTS = ['ë', 'é', 'ä', '’'];
+
+function normalizeAnswer(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[’']/g, "'")
+    .replace(/[.?!,;:]+/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+function checkTypingAnswer(input: string, item: VocabItem): boolean {
+  const userNorm = normalizeAnswer(input);
+  if (!userNorm) return false;
+
+  const fullWord = item.article ? `${item.article} ${item.lu}` : item.lu;
+  const targets = new Set<string>([
+    normalizeAnswer(item.lu),
+    normalizeAnswer(fullWord),
+  ]);
+
+  // Accept any variant separated by `/`
+  if (item.lu.includes('/')) {
+    for (const part of item.lu.split('/')) {
+      const cleaned = normalizeAnswer(part);
+      if (cleaned) targets.add(cleaned);
+    }
+  }
+
+  return targets.has(userNorm);
+}
+
 export const VocabView: React.FC<VocabViewProps> = ({
   allVocab,
   ratings,
@@ -33,18 +74,49 @@ export const VocabView: React.FC<VocabViewProps> = ({
   onDeleteCustom,
   onOpenAddVocab,
 }) => {
-  const [mode, setMode] = useState<'table' | 'flashcard'>('table');
-  const [chapterFilter, setChapterFilter] = useState<string>('all');
+  const [mode, setMode] = useState<PracticeMode>('table');
+  const [selectedChapters, setSelectedChapters] = useState<string[]>([]); // empty = all, max 2
+  const [sessionSize, setSessionSize] = useState<SessionSize>('all');
   const [againOnly, setAgainOnly] = useState(false);
   const [query, setQuery] = useState('');
   const [cardIndex, setCardIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [shuffleSeed, setShuffleSeed] = useState(0);
 
-  const filtered = useMemo(() => {
+  // Popup detail card state
+  const [detailId, setDetailId] = useState<string | null>(null);
+
+  // Typing mode state
+  const [typedInput, setTypedInput] = useState('');
+  const [typingResult, setTypingResult] = useState<'idle' | 'correct' | 'wrong'>('idle');
+  const [showHint, setShowHint] = useState(false);
+  const [score, setScore] = useState({ correct: 0, total: 0 });
+
+  const toggleChapter = (chapterId: string) => {
+    playSelect();
+    setSelectedChapters((prev) => {
+      if (prev.includes(chapterId)) {
+        return prev.filter((id) => id !== chapterId);
+      }
+      // Allow picking 1 or 2 chapters; selecting a 3rd replaces the oldest
+      if (prev.length >= 2) {
+        return [prev[1], chapterId];
+      }
+      return [...prev, chapterId];
+    });
+    setCardIndex(0);
+    setFlipped(false);
+    setTypedInput('');
+    setTypingResult('idle');
+    setShowHint(false);
+  };
+
+  const baseFiltered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = allVocab.filter((v) => {
-      if (chapterFilter !== 'all' && v.chapterId !== chapterFilter) return false;
+      if (selectedChapters.length > 0 && !selectedChapters.includes(v.chapterId)) {
+        return false;
+      }
       if (againOnly && ratings[v.id]?.rating !== 'again') return false;
       if (!q) return true;
       return (
@@ -53,7 +125,6 @@ export const VocabView: React.FC<VocabViewProps> = ({
       );
     });
     if (shuffleSeed === 0) return list;
-    // Deterministic Fisher-Yates shuffle per seed
     const arr = [...list];
     let s = shuffleSeed;
     for (let i = arr.length - 1; i > 0; i--) {
@@ -62,13 +133,24 @@ export const VocabView: React.FC<VocabViewProps> = ({
       [arr[i], arr[j]] = [arr[j], arr[i]];
     }
     return arr;
-  }, [allVocab, chapterFilter, againOnly, ratings, query, shuffleSeed]);
+  }, [allVocab, selectedChapters, againOnly, ratings, query, shuffleSeed]);
 
-  const safeIndex = filtered.length > 0 ? cardIndex % filtered.length : 0;
-  const activeCard = filtered[safeIndex];
+  // Apply session word limit (10 / 20 / All) in practice modes
+  const deck = useMemo(() => {
+    if (mode === 'table' || sessionSize === 'all') return baseFiltered;
+    return baseFiltered.slice(0, sessionSize);
+  }, [baseFiltered, mode, sessionSize]);
+
+  const safeIndex = deck.length > 0 ? cardIndex % deck.length : 0;
+  const activeCard = deck[safeIndex];
+
+  const detailIndex = detailId
+    ? baseFiltered.findIndex((v) => v.id === detailId)
+    : -1;
+  const detailItem = detailIndex >= 0 ? baseFiltered[detailIndex] : null;
 
   useEffect(() => {
-    if (mode !== 'flashcard') return;
+    if (mode !== 'flashcard' || detailId) return;
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
@@ -88,7 +170,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [mode]);
+  }, [mode, detailId]);
 
   const ratingLabel = (r?: FlashcardRating) => {
     if (r === 'easy')
@@ -100,6 +182,34 @@ export const VocabView: React.FC<VocabViewProps> = ({
     return <span className="text-[11px] text-[var(--ink-muted)]">—</span>;
   };
 
+  const resetTypingCard = () => {
+    setTypedInput('');
+    setTypingResult('idle');
+    setShowHint(false);
+  };
+
+  const handleTypingSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCard) return;
+
+    if (typingResult !== 'idle') {
+      // Advance to next card
+      playSelect();
+      resetTypingCard();
+      setCardIndex((i) => i + 1);
+      return;
+    }
+
+    const correct = checkTypingAnswer(typedInput, activeCard);
+    setTypingResult(correct ? 'correct' : 'wrong');
+    setScore((s) => ({
+      correct: s.correct + (correct ? 1 : 0),
+      total: s.total + 1,
+    }));
+    playRate(correct ? 'easy' : 'again');
+    onRate(activeCard.id, correct ? 'good' : 'again');
+  };
+
   return (
     <div className="h-full overflow-y-auto px-6 py-6 md:px-10">
       <div className="mx-auto max-w-5xl space-y-5">
@@ -107,14 +217,14 @@ export const VocabView: React.FC<VocabViewProps> = ({
         <div className="flex flex-col gap-3 border-b border-[var(--border)] pb-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="font-display text-3xl font-semibold text-[var(--ink-primary)]">
-              Vocabulary & Flashcards
+              Vocabulary & Practice
             </h1>
             <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-              Core A1 vocabulary with English meanings, dictionary audio, and your custom word list.
+              Click any word to open its card, or practice with Flashcards & Typing decks.
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5">
               <button
                 onClick={() => {
@@ -145,6 +255,22 @@ export const VocabView: React.FC<VocabViewProps> = ({
                 <Layers className="h-3.5 w-3.5" />
                 Flashcards
               </button>
+              <button
+                onClick={() => {
+                  playSelect();
+                  setMode('typing');
+                  resetTypingCard();
+                  setScore({ correct: 0, total: 0 });
+                }}
+                className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
+                  mode === 'typing'
+                    ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs'
+                    : 'text-[var(--ink-muted)]'
+                }`}
+              >
+                <Keyboard className="h-3.5 w-3.5" />
+                Typing
+              </button>
             </div>
             <button
               onClick={onOpenAddVocab}
@@ -156,68 +282,125 @@ export const VocabView: React.FC<VocabViewProps> = ({
           </div>
         </div>
 
-        {/* Filters */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex min-w-[200px] flex-1 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5">
-            <Search className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
-            <input
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setCardIndex(0);
-              }}
-              placeholder="Search Luxembourgish or English..."
-              className="w-full bg-transparent text-sm focus:outline-none"
-            />
-          </div>
-          <select
-            value={chapterFilter}
-            onChange={(e) => {
-              setChapterFilter(e.target.value);
-              setCardIndex(0);
-              setFlipped(false);
-            }}
-            className="rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] py-1.5 pl-3 pr-8 text-sm focus:border-[var(--accent)] focus:outline-none"
-          >
-            <option value="all">All chapters ({allVocab.length})</option>
-            {CHAPTERS.filter((c) => !c.isReview).map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.code} · {c.titleLu}
-              </option>
-            ))}
-          </select>
+        {/* Filters & Practice Deck Builder */}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-[180px] flex-1 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5">
+              <Search className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+              <input
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setCardIndex(0);
+                }}
+                placeholder="Search Luxembourgish or English..."
+                className="w-full bg-transparent text-sm focus:outline-none"
+              />
+            </div>
 
-          <button
-            onClick={() => {
-              setAgainOnly((a) => !a);
-              setCardIndex(0);
-            }}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-              againOnly
-                ? 'border-[var(--danger)]/40 bg-[var(--danger-soft)] text-[var(--danger)]'
-                : 'border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
-            }`}
-          >
-            Again only
-          </button>
-
-          {mode === 'flashcard' && (
             <button
               onClick={() => {
-                setShuffleSeed(Date.now());
+                playSelect();
+                setAgainOnly((a) => !a);
                 setCardIndex(0);
-                setFlipped(false);
+                resetTypingCard();
               }}
-              className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-              title="Shuffle deck"
+              className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                againOnly
+                  ? 'border-[var(--danger)]/40 bg-[var(--danger-soft)] text-[var(--danger)]'
+                  : 'border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+              }`}
             >
-              <Shuffle className="h-3.5 w-3.5" />
-              Shuffle
+              Again only
             </button>
-          )}
+
+            {mode !== 'table' && (
+              <button
+                onClick={() => {
+                  playSelect();
+                  setShuffleSeed(Date.now());
+                  setCardIndex(0);
+                  setFlipped(false);
+                  resetTypingCard();
+                }}
+                className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                title="Shuffle deck"
+              >
+                <Shuffle className="h-3.5 w-3.5" />
+                Shuffle
+              </button>
+            )}
+          </div>
+
+          {/* Chapter pills (pick 1–2 chapters) + Session word count (10 / 20 / All) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1">
+              <button
+                onClick={() => {
+                  playSelect();
+                  setSelectedChapters([]);
+                  setCardIndex(0);
+                  resetTypingCard();
+                }}
+                className={`rounded-full border px-2.5 py-0.5 font-medium transition ${
+                  selectedChapters.length === 0
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--border)] text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)]'
+                }`}
+              >
+                All
+              </button>
+              {MAIN_CHAPTERS.map((c) => {
+                const active = selectedChapters.includes(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    onClick={() => toggleChapter(c.id)}
+                    className={`rounded-full border px-2.5 py-0.5 font-medium transition ${
+                      active
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-[var(--border)] text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)]'
+                    }`}
+                    title={`Select up to 2 chapters (${c.titleLu}: ${c.titleEn})`}
+                  >
+                    {c.code}
+                  </button>
+                );
+              })}
+              <span className="ml-1 text-[11px] text-[var(--ink-muted)]">
+                (pick 1–2)
+              </span>
+            </div>
+
+            {mode !== 'table' && (
+              <div className="flex items-center gap-1">
+                <span className="mr-1 text-[11px] text-[var(--ink-muted)]">Deck:</span>
+                {([10, 20, 'all'] as SessionSize[]).map((sz) => (
+                  <button
+                    key={String(sz)}
+                    onClick={() => {
+                      playSelect();
+                      setSessionSize(sz);
+                      setCardIndex(0);
+                      setFlipped(false);
+                      resetTypingCard();
+                    }}
+                    className={`rounded-full border px-2.5 py-0.5 font-medium tabular-nums transition ${
+                      sessionSize === sz
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-[var(--border)] text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)]'
+                    }`}
+                  >
+                    {sz === 'all' ? `All (${baseFiltered.length})` : `${sz} words`}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
-        {mode === 'table' ? (
+        {/* Mode 1: Scannable Table (click any row to pop open word card) */}
+        {mode === 'table' && (
           <div className="overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)]">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
@@ -235,13 +418,17 @@ export const VocabView: React.FC<VocabViewProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((v) => {
+                {baseFiltered.map((v) => {
                   const ch = CHAPTERS.find((c) => c.id === v.chapterId);
                   const spoken = v.article ? `${v.article} ${v.lu}` : v.lu;
                   return (
                     <tr
                       key={v.id}
-                      className="border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--bg-subtle)]/60"
+                      onClick={() => {
+                        playFlip();
+                        setDetailId(v.id);
+                      }}
+                      className="cursor-pointer border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--bg-subtle)]/70"
                     >
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap items-center gap-1">
@@ -285,6 +472,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
                             href={getLodUrl(v.lu)}
                             target="_blank"
                             rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
                             className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
                             title="Open in LOD.lu dictionary"
                           >
@@ -292,7 +480,10 @@ export const VocabView: React.FC<VocabViewProps> = ({
                           </a>
                           {v.isCustom && (
                             <button
-                              onClick={() => onDeleteCustom(v.id)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeleteCustom(v.id);
+                              }}
                               className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                               title="Delete word"
                             >
@@ -307,14 +498,16 @@ export const VocabView: React.FC<VocabViewProps> = ({
               </tbody>
             </table>
           </div>
-        ) : (
-          /* Flashcard Practice */
+        )}
+
+        {/* Mode 2: Flashcards */}
+        {mode === 'flashcard' && (
           <div className="mx-auto max-w-xl py-4">
             {activeCard ? (
               <div className="space-y-4">
                 <div className="flex items-center justify-between text-xs tabular-nums text-[var(--ink-muted)]">
                   <span>
-                    Card {safeIndex + 1} / {filtered.length}
+                    Card {safeIndex + 1} / {deck.length}
                   </span>
                   <span>Space: flip · ←/→: navigate</span>
                 </div>
@@ -412,7 +605,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
                     onClick={() => {
                       playSelect();
                       setFlipped(false);
-                      setCardIndex((i) => (i - 1 + filtered.length) % filtered.length);
+                      setCardIndex((i) => (i - 1 + deck.length) % deck.length);
                     }}
                     className="rounded-full border border-[var(--border)] p-2 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
                   >
@@ -469,12 +662,191 @@ export const VocabView: React.FC<VocabViewProps> = ({
               </div>
             ) : (
               <p className="py-10 text-center text-sm text-[var(--ink-muted)]">
-                No vocabulary found for this filter.
+                No vocabulary found for this deck filter.
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Mode 3: Typing Practice */}
+        {mode === 'typing' && (
+          <div className="mx-auto max-w-xl py-4">
+            {activeCard ? (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between text-xs tabular-nums text-[var(--ink-muted)]">
+                  <span>
+                    Word {safeIndex + 1} / {deck.length}
+                  </span>
+                  <span>
+                    Score: {score.correct} / {score.total}
+                  </span>
+                </div>
+
+                <form
+                  onSubmit={handleTypingSubmit}
+                  className="rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-7 shadow-xs"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold uppercase text-[var(--ink-muted)]">
+                        {CHAPTERS.find((c) => c.id === activeCard.chapterId)?.code ?? 'A1'}
+                      </span>
+                      <AbbrHint term={activeCard.pos} label={activeCard.pos} />
+                      {activeCard.gender && (
+                        <AbbrHint
+                          term={activeCard.gender}
+                          className="rounded bg-[var(--bg-subtle)]"
+                        />
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSelect();
+                        setShowHint((h) => !h);
+                      }}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--accent)]"
+                    >
+                      <Lightbulb className="h-3.5 w-3.5" />
+                      {showHint ? 'Hide hint' : 'Hint'}
+                    </button>
+                  </div>
+
+                  <p className="mt-5 text-center text-xs uppercase tracking-wider text-[var(--ink-muted)]">
+                    Type the Luxembourgish word for
+                  </p>
+                  <h2 className="mt-1 text-center text-2xl font-semibold text-[var(--ink-primary)]">
+                    {activeCard.en}
+                  </h2>
+
+                  {showHint && (
+                    <p className="mt-2 text-center text-xs text-[var(--accent)]">
+                      Starts with “{activeCard.lu.slice(0, 2)}…”{' '}
+                      {activeCard.ipa && <span className="ml-1 text-[var(--ink-muted)]">{activeCard.ipa}</span>}
+                    </p>
+                  )}
+
+                  <div className="mt-5">
+                    <input
+                      autoFocus
+                      value={typedInput}
+                      onChange={(e) => {
+                        setTypedInput(e.target.value);
+                        if (typingResult !== 'idle') setTypingResult('idle');
+                      }}
+                      placeholder="Type your answer..."
+                      className={`w-full rounded-xl border px-4 py-3 text-center font-display text-lg focus:outline-none ${
+                        typingResult === 'correct'
+                          ? 'border-[var(--success)] bg-[var(--success-soft)]/50 text-[var(--success)]'
+                          : typingResult === 'wrong'
+                            ? 'border-[var(--danger)] bg-[var(--danger-soft)]/40 text-[var(--danger)]'
+                            : 'border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--ink-primary)] focus:border-[var(--accent)]'
+                      }`}
+                    />
+                    <div className="mt-2 flex items-center justify-center gap-1.5">
+                      {ACCENTS.map((ch) => (
+                        <button
+                          key={ch}
+                          type="button"
+                          onClick={() => setTypedInput((prev) => prev + ch)}
+                          className="rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                        >
+                          {ch}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {typingResult === 'correct' && (
+                    <div className="mt-4 flex items-center justify-center gap-2 text-sm font-medium text-[var(--success)]">
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>Correct!</span>
+                      <SpeakButton text={activeCard.article ? `${activeCard.article} ${activeCard.lu}` : activeCard.lu} />
+                    </div>
+                  )}
+
+                  {typingResult === 'wrong' && (
+                    <div className="mt-4 flex flex-col items-center gap-1 text-center text-sm">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-[var(--danger)]">
+                        <XCircle className="h-4 w-4" />
+                        Answer:
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-display text-lg font-semibold text-[var(--ink-primary)]">
+                          {activeCard.article ? `${activeCard.article} ` : ''}
+                          {activeCard.lu}
+                        </span>
+                        <SpeakButton text={activeCard.article ? `${activeCard.article} ${activeCard.lu}` : activeCard.lu} />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="mt-6 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSelect();
+                        resetTypingCard();
+                        setCardIndex((i) => (i - 1 + deck.length) % deck.length);
+                      }}
+                      className="rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                    >
+                      Prev
+                    </button>
+
+                    <button
+                      type="submit"
+                      className="rounded-full bg-[var(--accent)] px-6 py-2 text-xs font-semibold text-white hover:bg-[var(--accent-hover)]"
+                    >
+                      {typingResult === 'idle' ? 'Check (Enter)' : 'Next word (Enter)'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSelect();
+                        resetTypingCard();
+                        setCardIndex((i) => i + 1);
+                      }}
+                      className="rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                    >
+                      Skip
+                    </button>
+                  </div>
+                </form>
+              </div>
+            ) : (
+              <p className="py-10 text-center text-sm text-[var(--ink-muted)]">
+                No vocabulary found for this deck filter.
               </p>
             )}
           </div>
         )}
       </div>
+
+      {/* Vocab Detail Popup Card */}
+      <VocabDetailModal
+        item={detailItem}
+        rating={detailItem ? ratings[detailItem.id]?.rating : undefined}
+        onClose={() => setDetailId(null)}
+        onRate={onRate}
+        onPrev={
+          baseFiltered.length > 1 && detailIndex >= 0
+            ? () => {
+                const prevIdx = (detailIndex - 1 + baseFiltered.length) % baseFiltered.length;
+                setDetailId(baseFiltered[prevIdx].id);
+              }
+            : undefined
+        }
+        onNext={
+          baseFiltered.length > 1 && detailIndex >= 0
+            ? () => {
+                const nextIdx = (detailIndex + 1) % baseFiltered.length;
+                setDetailId(baseFiltered[nextIdx].id);
+              }
+            : undefined
+        }
+      />
     </div>
   );
 };
