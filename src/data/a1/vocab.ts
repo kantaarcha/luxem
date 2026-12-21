@@ -1,4 +1,16 @@
 import type { VocabItem } from '../../types';
+import { INSTRUCTIONS } from './instructions';
+
+export const COMMAND_VOCAB: VocabItem[] = INSTRUCTIONS.map((cmd, idx) => ({
+  id: `cmd-${idx}-${cmd.lu.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+  chapterId: 'commands',
+  lu: cmd.lu,
+  pos: 'phrase',
+  ipa: cmd.ipa,
+  en: cmd.en,
+  exampleLu: cmd.exampleLu,
+  exampleEn: cmd.exampleEn,
+}));
 
 export const BUILTIN_VOCAB: VocabItem[] = [
   // Kapitel 1: Greetings & Introductions

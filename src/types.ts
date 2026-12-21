@@ -5,7 +5,8 @@ export type NavSection =
   | 'chapter'
   | 'vocab'
   | 'instructions'
-  | 'orthografie';
+  | 'orthografie'
+  | 'links';
 
 export interface Chapter {
   id: string;

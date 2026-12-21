@@ -52,6 +52,10 @@ export const ABBR_GLOSSARY: Record<
     title: 'WK — Widderhuelungskapitel',
     description: 'Review chapter consolidating vocabulary and grammar from previous units.',
   },
+  cmd: {
+    title: 'CMD — Textbook Command',
+    description: 'Common instruction verb or phrase found in Schwätzt Dir Lëtzebuergesch? A1 exercises.',
+  },
   v2: {
     title: 'V2 Rule — Verb Second',
     description:

@@ -157,6 +157,8 @@ const LOD_LEMMA_MAP: Record<string, string> = {
   sammelt: 'sammelen',
   bestellen: 'bestellen',
   bestellt: 'bestellen',
+  a: 'an',
+  e: 'een',
 
   // Keep single-word mappings only so multi-word phrases are ALWAYS read word-by-word
 };
@@ -253,8 +255,23 @@ export function generateLemmaCandidates(raw: string): string[] {
   const set = new Set<string>();
   const add = (candidate: string) => {
     const c = candidate.trim().toLowerCase();
-    if (c.length >= 2) set.add(c);
+    // Allow 1-letter Luxembourgish words (e.g. "a" = and, "e" = a/one)!
+    if (c.length >= 1) set.add(c);
   };
+
+  // 0. Short Eifeler-Regel single-letter words
+  if (cleaned === 'a') {
+    add('an');
+    add('a');
+  } else if (cleaned === 'e') {
+    add('een');
+    add('en');
+    add('e');
+  } else if (cleaned === 'd') {
+    add('d');
+    add('déi');
+    add('den');
+  }
 
   // 1. Direct curated mapping first (highest priority!)
   const mapped = LOD_LEMMA_MAP[cleaned];
@@ -404,7 +421,7 @@ function tryPlayAudioUrl(url: string): Promise<boolean> {
       resolve(ok);
     };
 
-    const loadTimer = setTimeout(() => finish(false), 3000);
+    const loadTimer = setTimeout(() => finish(false), 4500);
     let maxTimer: ReturnType<typeof setTimeout> | undefined;
 
     audio.onended = () => finish(true);
@@ -568,7 +585,7 @@ export async function speakLuxembourgish(
         await sleep(240);
       }
     } else if (!stopRequested) {
-      lodUrlCache.set(cleanSingleTerm(term).toLowerCase(), null);
+      // Do NOT permanently cache null so transient timeouts/blips can retry on next click
       missingTerms.push(displayLemma);
     }
   }

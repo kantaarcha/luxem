@@ -19,9 +19,10 @@ import {
   ExternalLink,
   X,
   GraduationCap,
+  Link2,
 } from 'lucide-react';
 import { CHAPTERS, SDL_LINKS } from './data/a1/chapters';
-import { BUILTIN_VOCAB } from './data/a1/vocab';
+import { BUILTIN_VOCAB, COMMAND_VOCAB } from './data/a1/vocab';
 import { INSTRUCTIONS } from './data/a1/instructions';
 import type { FlashcardRating, NavSection, StudyState, ThemeMode, VocabItem } from './types';
 import {
@@ -35,6 +36,7 @@ import { playSelect, playToggle } from './utils/sfx';
 import { HomeOverview } from './components/HomeOverview';
 import { VocabView } from './components/VocabView';
 import { InstructionsView, OrthografieView } from './components/ReferenceViews';
+import { LinksView } from './components/LinksView';
 import { InstructionDrawer } from './components/InstructionDrawer';
 import { AddVocabModal } from './components/AddVocabModal';
 import { TutorialModal } from './components/TutorialModal';
@@ -103,7 +105,7 @@ export default function App() {
   }, []);
 
   const allVocab = useMemo(
-    () => [...state.customVocab, ...BUILTIN_VOCAB],
+    () => [...state.customVocab, ...BUILTIN_VOCAB, ...COMMAND_VOCAB],
     [state.customVocab]
   );
 
@@ -277,7 +279,7 @@ export default function App() {
               A1
             </span>
             <span className="hidden text-[10px] font-medium text-[var(--ink-muted)] sm:inline">
-              v1.1.0
+              v1.1.1
             </span>
           </button>
         </div>
@@ -502,7 +504,10 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => setSection('orthografie')}
+                onClick={() => {
+                  playSelect();
+                  setSection('orthografie');
+                }}
                 className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
                   section === 'orthografie'
                     ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
@@ -511,6 +516,21 @@ export default function App() {
               >
                 <FileType2 className="h-4 w-4 shrink-0" />
                 Orthografie 2020
+              </button>
+
+              <button
+                onClick={() => {
+                  playSelect();
+                  setSection('links');
+                }}
+                className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
+                  section === 'links'
+                    ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
+                    : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+                }`}
+              >
+                <Link2 className="h-4 w-4 shrink-0" />
+                Links & Downloads
               </button>
             </nav>
 
@@ -625,6 +645,7 @@ export default function App() {
 
           {section === 'instructions' && <InstructionsView />}
           {section === 'orthografie' && <OrthografieView />}
+          {section === 'links' && <LinksView />}
         </main>
 
         {/* Quick Scratchpad panel (when toggled from right rail) */}

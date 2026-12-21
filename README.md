@@ -1,8 +1,14 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.1.0)
+# Luxem A1 — Personal Study Companion (PATCH 1.1.1)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.1.0
+## What’s New in PATCH 1.1.1
+
+- **Fixed single-letter word audio (`a`, `e`, `d`):** Removed the `length >= 2` filter inside `generateLemmaCandidates` that previously skipped 1-letter Luxembourgish words like **`a`** (*and*, e.g. in `Lauschtert a schwätzt no`). Now maps short Eifeler-Regel forms (`a` → `an`/`a`, `e` → `een`/`en`/`e`), raises the load timeout to `4.5s`, and stops permanently caching transient failures.
+- **Commands added to Vocab & Practice:** All textbook commands (`INSTRUCTIONS`) are now included as `CMD` items inside **Vocab & Practice** (searchable in Table, popup card, **Flashcards**, and **Typing** modes with a dedicated **`CMD`** filter pill).
+- **New `Links & Downloads` tab (`LinksView.tsx`):** Centralized official links for `sdl.inll.lu`, per-chapter CD audio / `Zousazmaterial` / `Léisungen` downloads (`K1`–`K6`, `WK1`–`WK2`), `Orthografie 2020`, `Commentaire zum Buch`, `LOD.lu`, `Sproochmaschinn.lu`, and `Spellchecker.lu`.
+
+## Previous Highlights (PATCH 1.1.0)
 
 - **Reinforced `LOD.lu` plural & lemma resolver (`src/utils/tts.ts`):** Added 60+ irregular Luxembourgish plural-to-singular mappings (e.g., **`Wierder` → `Wuert`**, `Bicher` → `Buch`, `Haiser` → `Haus`, `Länner` → `Land`, `Deeg` → `Dag`, `Zich` → `Zuch`, `Sätz` → `Saz`, `Féiss` → `Fouss`) plus reverse-umlaut & reverse-diphthong stem mutation rules (`ie ↔ ue/ou/u`, `ä ↔ a`, `äi ↔ au`, final devoicing `d ↔ t`) for unknown words.
 - **Exact-match LOD API preference & homonym indices:** Prefers exact lemma matches from `lod.lu/api/en/search` and checks homonym audio files `1`, `2`, and `3`.

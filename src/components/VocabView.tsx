@@ -367,6 +367,17 @@ export const VocabView: React.FC<VocabViewProps> = ({
                   </button>
                 );
               })}
+              <button
+                onClick={() => toggleChapter('commands')}
+                className={`rounded-full border px-2.5 py-0.5 font-medium transition ${
+                  selectedChapters.includes('commands')
+                    ? 'border-[var(--warning)]/50 bg-[var(--warning-soft)] text-[var(--warning)]'
+                    : 'border-[var(--border)] text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)]'
+                }`}
+                title="Textbook exercise commands (Lauschtert, Liest, Kräizt un...)"
+              >
+                CMD
+              </button>
               <span className="ml-1 text-[11px] text-[var(--ink-muted)]">
                 (pick 1–2)
               </span>
@@ -461,7 +472,13 @@ export const VocabView: React.FC<VocabViewProps> = ({
                         {v.en}
                       </td>
                       <td className="px-4 py-3 text-xs font-medium tabular-nums text-[var(--ink-muted)]">
-                        {ch?.code ?? '—'}
+                        {v.chapterId === 'commands' ? (
+                          <span className="rounded bg-[var(--warning-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--warning)]">
+                            CMD
+                          </span>
+                        ) : (
+                          ch?.code ?? '—'
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         {ratingLabel(ratings[v.id]?.rating)}
@@ -688,8 +705,16 @@ export const VocabView: React.FC<VocabViewProps> = ({
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
-                      <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold uppercase text-[var(--ink-muted)]">
-                        {CHAPTERS.find((c) => c.id === activeCard.chapterId)?.code ?? 'A1'}
+                      <span
+                        className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                          activeCard.chapterId === 'commands'
+                            ? 'bg-[var(--warning-soft)] text-[var(--warning)]'
+                            : 'bg-[var(--bg-subtle)] text-[var(--ink-muted)]'
+                        }`}
+                      >
+                        {activeCard.chapterId === 'commands'
+                          ? 'CMD'
+                          : CHAPTERS.find((c) => c.id === activeCard.chapterId)?.code ?? 'A1'}
                       </span>
                       <AbbrHint term={activeCard.pos} label={activeCard.pos} />
                       {activeCard.gender && (

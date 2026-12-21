@@ -70,13 +70,19 @@ export const VocabDetailModal: React.FC<VocabDetailModalProps> = ({
         {/* Top bar */}
         <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3">
           <div className="flex items-center gap-2">
-            {chapter && (
+            {chapter ? (
               <AbbrHint
                 term={chapter.isReview ? 'wk' : 'k'}
                 label={chapter.code}
                 className="rounded bg-[var(--accent-soft)] text-[var(--accent)]"
               />
-            )}
+            ) : item.chapterId === 'commands' ? (
+              <AbbrHint
+                term="cmd"
+                label="CMD"
+                className="rounded bg-[var(--warning-soft)] text-[var(--warning)]"
+              />
+            ) : null}
             <AbbrHint term={item.pos} label={item.pos} />
             {item.gender && (
               <AbbrHint
