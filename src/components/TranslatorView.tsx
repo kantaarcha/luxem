@@ -7,6 +7,7 @@ import {
   Check,
   Loader2,
   BookOpen,
+  Keyboard,
 } from 'lucide-react';
 import type { VocabItem } from '../types';
 import {
@@ -73,6 +74,7 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
   const [breakdownDone, setBreakdownDone] = useState(0);
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showAccents, setShowAccents] = useState(false);
   const runIdRef = useRef(0);
 
   const runSearch = (raw: string, dir: TranslateDirection = direction) => {
@@ -149,7 +151,7 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
 
   return (
     <div className="h-full overflow-y-auto px-6 py-6 md:px-10">
-      <div className="mx-auto max-w-4xl space-y-6">
+      <div className="mx-auto max-w-5xl space-y-6">
         {/* Header */}
         <div className="border-b border-[var(--border)] pb-5">
           <p className="text-xs font-semibold uppercase tracking-widest text-[var(--accent)]">
@@ -245,38 +247,26 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
             </button>
           </div>
 
-          {/* Accent insert bar (LB->EN) + quick examples */}
-          {direction === 'lb-en' && (
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-1">
-                {ACCENTS_LOWER.map((ch) => (
-                  <button
-                    key={ch}
-                    type="button"
-                    onClick={() => setQuery((prev) => prev + ch)}
-                    className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                  >
-                    {ch}
-                  </button>
-                ))}
-              </div>
-              <div className="flex flex-wrap items-center gap-1">
-                {ACCENTS_UPPER.map((ch) => (
-                  <button
-                    key={ch}
-                    type="button"
-                    onClick={() => setQuery((prev) => prev + ch)}
-                    className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                  >
-                    {ch}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center gap-1 text-xs">
-            <span className="mr-0.5 text-[11px] text-[var(--ink-muted)]">Try:</span>
+          {/* Accent insert toggle (LB->EN) + quick examples */}
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {direction === 'lb-en' && (
+              <button
+                type="button"
+                onClick={() => {
+                  playSelect();
+                  setShowAccents((v) => !v);
+                }}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                  showAccents
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--border)] text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                <Keyboard className="h-3 w-3" />
+                {showAccents ? 'Hide accents' : 'Accents (ä ë é …)'}
+              </button>
+            )}
+            <span className="ml-1 text-[11px] text-[var(--ink-muted)]">Try:</span>
             {suggestions.map((ex) => (
               <button
                 key={ex}
@@ -291,6 +281,35 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
               </button>
             ))}
           </div>
+
+          {direction === 'lb-en' && showAccents && (
+            <div className="space-y-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] p-2.5">
+              <div className="flex flex-wrap items-center gap-1">
+                {ACCENTS_LOWER.map((ch) => (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => setQuery((prev) => prev + ch)}
+                    className="rounded border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  >
+                    {ch}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {ACCENTS_UPPER.map((ch) => (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => setQuery((prev) => prev + ch)}
+                    className="rounded border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  >
+                    {ch}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </form>
 
         {/* Results area: Track A (Google sentence) loads first, Track B/C (LOD) load independently */}
@@ -389,6 +408,10 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
                                 <Loader2 className="h-3 w-3 animate-spin" />
                                 Looking up…
                               </span>
+                            ) : top?.source === 'proper-noun' ? (
+                              <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-muted)]">
+                                Proper noun (skipped LOD)
+                              </span>
                             ) : top ? (
                               <span className="text-sm font-medium text-[var(--accent)]">
                                 — {top.en}
@@ -406,15 +429,17 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
                           )}
                         </div>
 
-                        <a
-                          href={top?.lodUrl || getLodUrl(wb.term)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="ml-6 inline-flex shrink-0 items-center gap-0.5 self-start rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] sm:ml-0 sm:self-auto"
-                        >
-                          LOD
-                          <ExternalLink className="h-2.5 w-2.5" />
-                        </a>
+                        {top?.source !== 'proper-noun' && (
+                          <a
+                            href={top?.lodUrl || getLodUrl(wb.term)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="ml-6 inline-flex shrink-0 items-center gap-0.5 self-start rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] sm:ml-0 sm:self-auto"
+                          >
+                            LOD
+                            <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
+                        )}
                       </div>
                     );
                   })}
@@ -501,10 +526,16 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
                               className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
                                 item.source === 'lod-api'
                                   ? 'bg-[var(--success-soft)] text-[var(--success)]'
-                                  : 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                                  : item.source === 'proper-noun'
+                                    ? 'bg-[var(--bg-subtle)] text-[var(--ink-muted)]'
+                                    : 'bg-[var(--accent-soft)] text-[var(--accent)]'
                               }`}
                             >
-                              {item.source === 'lod-api' ? 'LOD.lu API' : 'A1 LOD Index'}
+                              {item.source === 'lod-api'
+                                ? 'LOD.lu API'
+                                : item.source === 'proper-noun'
+                                  ? 'Proper noun'
+                                  : 'A1 LOD Index'}
                             </span>
                             <button
                               type="button"
@@ -518,15 +549,17 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
                                 <Copy className="h-3.5 w-3.5" />
                               )}
                             </button>
-                            <a
-                              href={item.lodUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]"
-                            >
-                              LOD
-                              <ExternalLink className="h-2.5 w-2.5" />
-                            </a>
+                            {item.source !== 'proper-noun' && (
+                              <a
+                                href={item.lodUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                              >
+                                LOD
+                                <ExternalLink className="h-2.5 w-2.5" />
+                              </a>
+                            )}
                           </div>
                         </div>
 

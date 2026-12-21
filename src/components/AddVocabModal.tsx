@@ -1,11 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   X,
   Plus,
+  Save,
   Sparkles,
   Loader2,
   ExternalLink,
   AlertCircle,
+  Keyboard,
 } from 'lucide-react';
 import { CHAPTERS } from '../data/a1/chapters';
 import type { VocabItem } from '../types';
@@ -22,18 +24,23 @@ interface AddVocabModalProps {
   open: boolean;
   defaultChapterId: string;
   existingVocab: VocabItem[];
+  editingItem?: VocabItem | null;
   onClose: () => void;
   onAdd: (item: VocabItem) => void;
+  onUpdate?: (item: VocabItem) => void;
 }
 
-const ACCENTS = ['ë', 'é', 'ä', '’', 'Ë', 'É', 'Ä'];
+const ACCENTS_LOWER = ['ä', 'ë', 'é', 'è', 'ê', 'à', 'â', 'ç', 'ô', 'ö', 'ü', '’'];
+const ACCENTS_UPPER = ['Ä', 'Ë', 'É', 'È', 'Ê', 'À', 'Â', 'Ç', 'Ô', 'Ö', 'Ü'];
 
 export const AddVocabModal: React.FC<AddVocabModalProps> = ({
   open,
   defaultChapterId,
   existingVocab,
+  editingItem = null,
   onClose,
   onAdd,
+  onUpdate,
 }) => {
   const [lu, setLu] = useState('');
   const [article, setArticle] = useState('');
@@ -45,20 +52,57 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
   const [exampleLu, setExampleLu] = useState('');
   const [exampleEn, setExampleEn] = useState('');
   const [assisting, setAssisting] = useState(false);
+  const [showAccents, setShowAccents] = useState(false);
   const [assistNote, setAssistNote] = useState<{
     text: string;
     source: VocabSuggestion['source'];
   } | null>(null);
 
+  const isEditing = Boolean(editingItem);
+
+  // Sync form fields whenever modal opens or switches between add/edit
+  useEffect(() => {
+    if (!open) return;
+    if (editingItem) {
+      setLu(editingItem.lu);
+      setArticle(editingItem.article || '');
+      setGender(editingItem.gender || '');
+      setIpa(editingItem.ipa || '');
+      setEn(editingItem.en);
+      setChapterId(editingItem.chapterId);
+      setPos(editingItem.pos);
+      setExampleLu(editingItem.exampleLu || '');
+      setExampleEn(editingItem.exampleEn || '');
+      setAssistNote(null);
+      setShowAccents(false);
+    } else {
+      setLu('');
+      setArticle('');
+      setGender('');
+      setIpa('');
+      setEn('');
+      setChapterId(defaultChapterId);
+      setPos('noun');
+      setExampleLu('');
+      setExampleEn('');
+      setAssistNote(null);
+      setShowAccents(false);
+    }
+  }, [open, editingItem, defaultChapterId]);
+
   const duplicate = useMemo(
-    () => (lu.trim() ? findDuplicateVocab(lu, existingVocab) : null),
-    [lu, existingVocab]
+    () =>
+      lu.trim()
+        ? findDuplicateVocab(lu, existingVocab, editingItem?.id)
+        : null,
+    [lu, existingVocab, editingItem?.id]
   );
 
   if (!open) return null;
 
   const duplicateChapter = duplicate
-    ? CHAPTERS.find((c) => c.id === duplicate.chapterId)?.code ?? 'A1'
+    ? CHAPTERS.find((c) => c.id === duplicate.chapterId)?.code ??
+      (duplicate.chapterId === 'commands' ? 'CMD' : 'A1')
     : null;
 
   const handleAutoFill = async () => {
@@ -93,11 +137,11 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!lu.trim() || !en.trim()) return;
-    // Guard: never add duplicates
+    // Guard: never add/rename to duplicate
     if (duplicate) return;
 
-    onAdd({
-      id: `custom-${Date.now()}`,
+    const payload: VocabItem = {
+      id: editingItem ? editingItem.id : `custom-${Date.now()}`,
       chapterId,
       lu: lu.trim(),
       article: article.trim() || undefined,
@@ -108,15 +152,13 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
       exampleLu: exampleLu.trim() || undefined,
       exampleEn: exampleEn.trim() || undefined,
       isCustom: true,
-    });
-    setLu('');
-    setArticle('');
-    setGender('');
-    setIpa('');
-    setEn('');
-    setExampleLu('');
-    setExampleEn('');
-    setAssistNote(null);
+    };
+
+    if (editingItem && onUpdate) {
+      onUpdate(payload);
+    } else {
+      onAdd(payload);
+    }
     onClose();
   };
 
@@ -129,7 +171,7 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
       >
         <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3.5">
           <h2 className="font-display text-lg font-semibold text-[var(--ink-primary)]">
-            Add Personal Word
+            {isEditing ? 'Edit Personal Word' : 'Add Personal Word'}
           </h2>
           <button
             type="button"
@@ -143,7 +185,7 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
         <div className="space-y-3 p-5">
           <div className="grid grid-cols-3 gap-2.5">
             <div className="col-span-2">
-              <div className="mb-1 flex items-center justify-between">
+              <div className="mb-1 flex h-6 items-center justify-between">
                 <label className="text-xs font-medium text-[var(--ink-secondary)]">
                   Luxembourgish *
                 </label>
@@ -152,7 +194,7 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
                   onClick={handleAutoFill}
                   disabled={!lu.trim() || assisting || Boolean(duplicate)}
                   className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white disabled:opacity-40"
-                  title="Auto-fill IPA, English meaning, part of speech, and gender from LOD.lu"
+                  title="Auto-fill IPA, English meaning, part of speech, gender, and starter example from LOD.lu"
                 >
                   {assisting ? (
                     <Loader2 className="h-3 w-3 animate-spin" />
@@ -167,32 +209,20 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
                 autoFocus
                 value={lu}
                 onChange={(e) => setLu(e.target.value)}
-                placeholder="e.g. Buch, léieren, frou..."
+                placeholder="e.g. Buch, Fro, Lëtzebuergesch..."
                 className={`w-full rounded-lg border bg-[var(--bg-canvas)] px-3 py-2 text-sm focus:outline-none ${
                   duplicate
                     ? 'border-[var(--warning)] focus:border-[var(--warning)]'
                     : 'border-[var(--border)] focus:border-[var(--accent)]'
                 }`}
               />
-              {/* One-click Luxembourgish accents */}
-              <div className="mt-1.5 flex items-center gap-1">
-                <span className="mr-0.5 text-[10px] text-[var(--ink-muted)]">Insert:</span>
-                {ACCENTS.map((ch) => (
-                  <button
-                    key={ch}
-                    type="button"
-                    onClick={() => setLu((prev) => prev + ch)}
-                    className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs font-medium text-[var(--ink-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                  >
-                    {ch}
-                  </button>
-                ))}
-              </div>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
-                Article
-              </label>
+              <div className="mb-1 flex h-6 items-center">
+                <label className="text-xs font-medium text-[var(--ink-secondary)]">
+                  Article
+                </label>
+              </div>
               <input
                 value={article}
                 onChange={(e) => setArticle(e.target.value)}
@@ -200,6 +230,53 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
                 className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
               />
             </div>
+          </div>
+
+          {/* Collapsible special characters bar */}
+          <div>
+            <button
+              type="button"
+              onClick={() => {
+                playSelect();
+                setShowAccents((v) => !v);
+              }}
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                showAccents
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'border-[var(--border)] text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]'
+              }`}
+            >
+              <Keyboard className="h-3 w-3" />
+              {showAccents ? 'Hide accents' : 'Accents (ä ë é …)'}
+            </button>
+            {showAccents && (
+              <div className="mt-1.5 space-y-1 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] p-2">
+                <div className="flex flex-wrap items-center gap-1">
+                  {ACCENTS_LOWER.map((ch) => (
+                    <button
+                      key={ch}
+                      type="button"
+                      onClick={() => setLu((prev) => prev + ch)}
+                      className="rounded border border-[var(--border)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-xs font-medium text-[var(--ink-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                    >
+                      {ch}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {ACCENTS_UPPER.map((ch) => (
+                    <button
+                      key={ch}
+                      type="button"
+                      onClick={() => setLu((prev) => prev + ch)}
+                      className="rounded border border-[var(--border)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-xs font-medium text-[var(--ink-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                    >
+                      {ch}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Duplicate word warning banner */}
@@ -368,8 +445,12 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
             disabled={Boolean(duplicate)}
             className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-1.5 text-xs font-medium text-white hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Plus className="h-3.5 w-3.5" />
-            {duplicate ? 'Already exists' : 'Save word'}
+            {isEditing ? <Save className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+            {duplicate
+              ? 'Already exists'
+              : isEditing
+                ? 'Save changes'
+                : 'Save word'}
           </button>
         </div>
       </form>

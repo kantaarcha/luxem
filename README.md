@@ -1,8 +1,18 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.1.3)
+# Luxem A1 — Personal Study Companion (PATCH 1.1.4)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.1.3
+## What’s New in PATCH 1.1.4
+
+- **Collapsible accent bars:** Special accented characters (`ä ë é è ê à â ç ô ö ü ’` and uppercase) are now hidden behind a compact **`Accents (ä ë é …)`** toggle in **Translator**, **Typing mode**, and **Add/Edit Word**.
+- **Proper noun skipping:** Names and countries (e.g., `Alex`, `Paul`, `Thailand`) are skipped from `LOD.lu` lookup in both Translator and Auto-fill.
+- **Improved `LOD.lu` meaning extraction & smarter Auto-fill:** Added deep `lodHelpers.ts` parsing, expanded `A1_BUILTIN_REF` (including `Fro`, `Kapitel`, `Cours`, `Lëtzebuergesch`), fixed `Lëtzebuergesch` POS detection (`adj` with dual-use note), and generated starter A1 example sentences when neither LOD nor the built-in dict provides one.
+- **Edit custom words:** Custom vocabulary entries can now be edited from both the Vocab table (`Pencil` icon) and the word detail popup card.
+- **Chapter-grouped A–Z sorting:** Vocab Table mode now sorts words alphabetically **A–Z** within each chapter (`K1` → `K6`, `WK1`, `WK2`, `CMD`).
+- **Layout & alignment fixes:** Unified horizontal margins (`max-w-5xl`, `px-6 py-6 md:px-10`) across all tabs, matched `Again only` / `Shuffle` button heights to the Search input, and aligned the `Article` input row with `Luxembourgish *` in the Add/Edit modal.
+- **A1 Sounds, Accents & Numbers 0–100:** Added clear tables for vowels, accents/diphthongs, consonants, and numbers 0–100 with counting rules (and native `LOD.lu` audio) inside **Orthografie 2020**.
+
+## Previous Highlights (PATCH 1.1.3)
 
 - **Delete confirmation modal:** Deleting a custom word in `VocabView` now always asks for confirmation before removing it.
 - **Full upper & lowercase accent bar in Typing mode:** Added complete Luxembourgish and loanword accents (`ä ë é è ê à â ç ô ö ü ’` and `Ä Ë É È Ê À Â Ç Ô Ö Ü`) directly below the typing input.

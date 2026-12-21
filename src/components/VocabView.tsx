@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   XCircle,
   Lightbulb,
+  Pencil,
 } from 'lucide-react';
 import { CHAPTERS } from '../data/a1/chapters';
 import type { FlashcardRating, VocabItem } from '../types';
@@ -27,6 +28,7 @@ interface VocabViewProps {
   allVocab: VocabItem[];
   ratings: Record<string, { rating: FlashcardRating; updatedAt: number }>;
   onRate: (vocabId: string, rating: FlashcardRating) => void;
+  onEditCustom: (item: VocabItem) => void;
   onDeleteCustom: (vocabId: string) => void;
   onOpenAddVocab: () => void;
 }
@@ -37,6 +39,14 @@ type SessionSize = 10 | 20 | 'all';
 const MAIN_CHAPTERS = CHAPTERS.filter((c) => !c.isReview);
 const ACCENTS_LOWER = ['ä', 'ë', 'é', 'è', 'ê', 'à', 'â', 'ç', 'ô', 'ö', 'ü', '’'];
 const ACCENTS_UPPER = ['Ä', 'Ë', 'É', 'È', 'Ê', 'À', 'Â', 'Ç', 'Ô', 'Ö', 'Ü'];
+
+const CHAPTER_ORDER: Record<string, number> = CHAPTERS.reduce<Record<string, number>>(
+  (acc, c, idx) => {
+    acc[c.id] = idx;
+    return acc;
+  },
+  { commands: CHAPTERS.length }
+);
 
 function normalizeAnswer(raw: string): string {
   return raw
@@ -72,6 +82,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
   allVocab,
   ratings,
   onRate,
+  onEditCustom,
   onDeleteCustom,
   onOpenAddVocab,
 }) => {
@@ -92,6 +103,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
   const [typedInput, setTypedInput] = useState('');
   const [typingResult, setTypingResult] = useState<'idle' | 'correct' | 'wrong'>('idle');
   const [showHint, setShowHint] = useState(false);
+  const [showAccents, setShowAccents] = useState(false);
   const [score, setScore] = useState({ correct: 0, total: 0 });
 
   const toggleChapter = (chapterId: string) => {
@@ -126,8 +138,17 @@ export const VocabView: React.FC<VocabViewProps> = ({
         v.en.toLowerCase().includes(q)
       );
     });
-    if (shuffleSeed === 0) return list;
-    const arr = [...list];
+
+    // Always sort A–Z grouped by chapter order (K1 A–Z, K2 A–Z, ..., WK, CMD)
+    const sorted = [...list].sort((a, b) => {
+      const ca = CHAPTER_ORDER[a.chapterId] ?? 999;
+      const cb = CHAPTER_ORDER[b.chapterId] ?? 999;
+      if (ca !== cb) return ca - cb;
+      return a.lu.localeCompare(b.lu, 'lb', { sensitivity: 'base' });
+    });
+
+    if (shuffleSeed === 0 || mode === 'table') return sorted;
+    const arr = [...sorted];
     let s = shuffleSeed;
     for (let i = arr.length - 1; i > 0; i--) {
       s = (s * 1664525 + 1013904223) % 4294967296;
@@ -135,7 +156,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
       [arr[i], arr[j]] = [arr[j], arr[i]];
     }
     return arr;
-  }, [allVocab, selectedChapters, againOnly, ratings, query, shuffleSeed]);
+  }, [allVocab, selectedChapters, againOnly, ratings, query, shuffleSeed, mode]);
 
   // Apply session word limit (10 / 20 / All) in practice modes
   const deck = useMemo(() => {
@@ -287,8 +308,8 @@ export const VocabView: React.FC<VocabViewProps> = ({
         {/* Filters & Practice Deck Builder */}
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex min-w-[180px] flex-1 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5">
-              <Search className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+            <div className="flex h-9 min-w-[180px] flex-1 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3">
+              <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
               <input
                 value={query}
                 onChange={(e) => {
@@ -307,7 +328,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
                 setCardIndex(0);
                 resetTypingCard();
               }}
-              className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+              className={`flex h-9 items-center rounded-lg border px-3 text-xs font-medium transition ${
                 againOnly
                   ? 'border-[var(--danger)]/40 bg-[var(--danger-soft)] text-[var(--danger)]'
                   : 'border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
@@ -325,7 +346,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
                   setFlipped(false);
                   resetTypingCard();
                 }}
-                className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                className="flex h-9 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
                 title="Shuffle deck"
               >
                 <Shuffle className="h-3.5 w-3.5" />
@@ -498,17 +519,30 @@ export const VocabView: React.FC<VocabViewProps> = ({
                             LOD
                           </a>
                           {v.isCustom && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                playSelect();
-                                setPendingDelete(v);
-                              }}
-                              className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
-                              title="Delete word"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            <>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  playSelect();
+                                  onEditCustom(v);
+                                }}
+                                className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                                title="Edit word"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  playSelect();
+                                  setPendingDelete(v);
+                                }}
+                                className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                                title="Delete word"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -771,31 +805,51 @@ export const VocabView: React.FC<VocabViewProps> = ({
                             : 'border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--ink-primary)] focus:border-[var(--accent)]'
                       }`}
                     />
-                    <div className="mt-2.5 space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-center gap-1">
-                        {ACCENTS_LOWER.map((ch) => (
-                          <button
-                            key={ch}
-                            type="button"
-                            onClick={() => setTypedInput((prev) => prev + ch)}
-                            className="rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                          >
-                            {ch}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="flex flex-wrap items-center justify-center gap-1">
-                        {ACCENTS_UPPER.map((ch) => (
-                          <button
-                            key={ch}
-                            type="button"
-                            onClick={() => setTypedInput((prev) => prev + ch)}
-                            className="rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                          >
-                            {ch}
-                          </button>
-                        ))}
-                      </div>
+                    <div className="mt-2.5 flex flex-col items-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSelect();
+                          setShowAccents((v) => !v);
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                          showAccents
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'border-[var(--border)] text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]'
+                        }`}
+                      >
+                        <Keyboard className="h-3 w-3" />
+                        {showAccents ? 'Hide accents' : 'Accents (ä ë é …)'}
+                      </button>
+
+                      {showAccents && (
+                        <div className="mt-2 w-full space-y-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] p-2.5">
+                          <div className="flex flex-wrap items-center justify-center gap-1">
+                            {ACCENTS_LOWER.map((ch) => (
+                              <button
+                                key={ch}
+                                type="button"
+                                onClick={() => setTypedInput((prev) => prev + ch)}
+                                className="rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                              >
+                                {ch}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex flex-wrap items-center justify-center gap-1">
+                            {ACCENTS_UPPER.map((ch) => (
+                              <button
+                                key={ch}
+                                type="button"
+                                onClick={() => setTypedInput((prev) => prev + ch)}
+                                className="rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                              >
+                                {ch}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -872,6 +926,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
         rating={detailItem ? ratings[detailItem.id]?.rating : undefined}
         onClose={() => setDetailId(null)}
         onRate={onRate}
+        onEdit={onEditCustom}
         onPrev={
           baseFiltered.length > 1 && detailIndex >= 0
             ? () => {

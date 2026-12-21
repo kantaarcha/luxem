@@ -6,6 +6,7 @@ import {
   ExternalLink,
   ChevronLeft,
   ChevronRight,
+  Pencil,
 } from 'lucide-react';
 import { CHAPTERS } from '../data/a1/chapters';
 import type { FlashcardRating, VocabItem } from '../types';
@@ -19,6 +20,7 @@ interface VocabDetailModalProps {
   rating?: FlashcardRating;
   onClose: () => void;
   onRate?: (vocabId: string, rating: FlashcardRating) => void;
+  onEdit?: (item: VocabItem) => void;
   onPrev?: () => void;
   onNext?: () => void;
 }
@@ -28,6 +30,7 @@ export const VocabDetailModal: React.FC<VocabDetailModalProps> = ({
   rating,
   onClose,
   onRate,
+  onEdit,
   onPrev,
   onNext,
 }) => {
@@ -211,6 +214,20 @@ export const VocabDetailModal: React.FC<VocabDetailModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {item.isCustom && onEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  playSelect();
+                  onClose();
+                  onEdit(item);
+                }}
+                className="flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-medium text-[var(--ink-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+              >
+                <Pencil className="h-3 w-3" />
+                Edit
+              </button>
+            )}
             <button
               type="button"
               onClick={handleCopy}

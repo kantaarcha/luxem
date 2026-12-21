@@ -61,6 +61,7 @@ export default function App() {
   const [searchFocused, setSearchFocused] = useState(false);
   const [instructionDrawerOpen, setInstructionDrawerOpen] = useState(false);
   const [addVocabOpen, setAddVocabOpen] = useState(false);
+  const [editingVocab, setEditingVocab] = useState<VocabItem | null>(null);
   const [scratchpadOpen, setScratchpadOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(() => {
     try {
@@ -211,6 +212,13 @@ export default function App() {
     }));
   };
 
+  const updateCustomVocab = (updated: VocabItem) => {
+    setState((prev) => ({
+      ...prev,
+      customVocab: prev.customVocab.map((v) => (v.id === updated.id ? updated : v)),
+    }));
+  };
+
   const deleteCustomVocab = (id: string) => {
     setState((prev) => ({
       ...prev,
@@ -281,7 +289,7 @@ export default function App() {
               A1
             </span>
             <span className="hidden text-[10px] font-medium text-[var(--ink-muted)] sm:inline">
-              v1.1.3
+              v1.1.4
             </span>
           </button>
         </div>
@@ -658,8 +666,15 @@ export default function App() {
               allVocab={allVocab}
               ratings={state.flashcardRatings}
               onRate={rateFlashcard}
+              onEditCustom={(item) => {
+                setEditingVocab(item);
+                setAddVocabOpen(true);
+              }}
               onDeleteCustom={deleteCustomVocab}
-              onOpenAddVocab={() => setAddVocabOpen(true)}
+              onOpenAddVocab={() => {
+                setEditingVocab(null);
+                setAddVocabOpen(true);
+              }}
             />
           )}
 
@@ -751,8 +766,13 @@ export default function App() {
         open={addVocabOpen}
         defaultChapterId={activeChapter.id}
         existingVocab={allVocab}
-        onClose={() => setAddVocabOpen(false)}
+        editingItem={editingVocab}
+        onClose={() => {
+          setAddVocabOpen(false);
+          setEditingVocab(null);
+        }}
         onAdd={addCustomVocab}
+        onUpdate={updateCustomVocab}
       />
       <TutorialModal
         open={tutorialOpen}

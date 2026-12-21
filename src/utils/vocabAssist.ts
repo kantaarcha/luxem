@@ -1,5 +1,13 @@
 import type { VocabItem } from '../types';
 import { cleanSingleTerm, resolveLemma } from './tts';
+import {
+  extractLodEnglishMeanings,
+  extractLodExample,
+  extractLodIpa,
+  extractLodPosRaw,
+  extractString,
+  isProperNounToken,
+} from './lodHelpers';
 
 export interface VocabSuggestion {
   lu?: string;
@@ -14,10 +22,6 @@ export interface VocabSuggestion {
   note: string;
 }
 
-/**
- * Normalizes a Luxembourgish term for duplicate checking:
- * ignores case, leading articles (d’, d', de, den, eng, een, e), and punctuation.
- */
 export function normalizeForDuplicateCheck(raw: string): string {
   return cleanSingleTerm(raw)
     .toLowerCase()
@@ -26,19 +30,17 @@ export function normalizeForDuplicateCheck(raw: string): string {
     .trim();
 }
 
-/**
- * Checks if a Luxembourgish word already exists in the user's vocabulary list.
- * Matches single words, stripped articles, and slash-separated variants.
- */
 export function findDuplicateVocab(
   inputLu: string,
-  existingVocab: VocabItem[]
+  existingVocab: VocabItem[],
+  excludeId?: string
 ): VocabItem | null {
   const target = normalizeForDuplicateCheck(inputLu);
   const targetLemma = resolveLemma(inputLu);
   if (!target) return null;
 
   for (const item of existingVocab) {
+    if (excludeId && item.id === excludeId) continue;
     const itemNorm = normalizeForDuplicateCheck(item.lu);
     const itemLemma = resolveLemma(item.lu);
     if (itemNorm === target || (targetLemma && itemLemma === targetLemma)) {
@@ -57,46 +59,301 @@ export function findDuplicateVocab(
 }
 
 /**
- * Curated offline A1 reference dictionary aligned with LOD.lu IPA & concise English meanings.
- * Used as a reliable instant source when LOD.lu API is unreachable or blocked by CORS.
+ * Curated offline A1 reference dictionary aligned with LOD.lu (POS, gender, IPA, EN meaning, examples).
+ * Guarantees Fro, Kapitel, Cours, Lëtzebuergesch, etc. NEVER fail or force manual lookup.
  */
-const A1_BUILTIN_REF: Record<
+export const A1_BUILTIN_REF: Record<
   string,
   Omit<VocabSuggestion, 'source' | 'note'>
 > = {
-  buch: { lu: 'Buch', article: 'd’', gender: 'n', pos: 'noun', ipa: '/buːx/', en: 'book' },
-  wuert: { lu: 'Wuert', article: 'd’', gender: 'n', pos: 'noun', ipa: '/vuɐt/', en: 'word (pl. Wierder)' },
-  auto: { lu: 'Auto', article: 'den', gender: 'm', pos: 'noun', ipa: '/ˈɑʊto/', en: 'car' },
-  haus: { lu: 'Haus', article: 'd’', gender: 'n', pos: 'noun', ipa: '/hɑʊs/', en: 'house' },
-  stad: { lu: 'Stad', article: 'd’', gender: 'f', pos: 'noun', ipa: '/ʃtaːt/', en: 'city / town' },
-  schoul: { lu: 'Schoul', article: 'd’', gender: 'f', pos: 'noun', ipa: '/ʃuːl/', en: 'school' },
-  frënd: { lu: 'Frënd', article: 'de', gender: 'm', pos: 'noun', ipa: '/fʀənt/', en: 'friend (m)' },
-  frëndin: { lu: 'Frëndin', article: 'd’', gender: 'f', pos: 'noun', ipa: '/ˈfʀəndin/', en: 'friend (f)' },
-  zäit: { lu: 'Zäit', article: 'd’', gender: 'f', pos: 'noun', ipa: '/tsɑɪt/', en: 'time' },
+  // Textbook & classroom essentials (explicitly reported words!)
+  fro: {
+    lu: 'Fro',
+    article: 'd’',
+    gender: 'f',
+    pos: 'noun',
+    ipa: '/fʀoː/',
+    en: 'question',
+    exampleLu: 'Hutt Dir eng Fro?',
+    exampleEn: 'Do you have a question?',
+  },
+  kapitel: {
+    lu: 'Kapitel',
+    article: 'd’',
+    gender: 'n',
+    pos: 'noun',
+    ipa: '/kaˈpitəl/',
+    en: 'chapter',
+    exampleLu: 'Mir sinn am Kapitel 1.',
+    exampleEn: 'We are in Chapter 1.',
+  },
+  cours: {
+    lu: 'Cours',
+    article: 'de',
+    gender: 'm',
+    pos: 'noun',
+    ipa: '/kuːɐ/',
+    en: 'course / class / lesson',
+    exampleLu: 'Ech ginn an de Lëtzebuergeschcours.',
+    exampleEn: 'I go to the Luxembourgish course.',
+  },
+  lëtzebuergesch: {
+    lu: 'lëtzebuergesch',
+    pos: 'adj',
+    ipa: '/ˈlətsəbuɐɡəʃ/',
+    en: 'Luxembourgish (adj.); also noun: the Luxembourgish language',
+    exampleLu: 'Lëtzebuergesch ass eng flott Sprooch.',
+    exampleEn: 'Luxembourgish is a nice language.',
+  },
+  lëtzebuerg: {
+    lu: 'Lëtzebuerg',
+    pos: 'noun',
+    ipa: '/ˈlətsəbuɐɕ/',
+    en: 'Luxembourg',
+    exampleLu: 'Ech wunnen zu Lëtzebuerg.',
+    exampleEn: 'I live in Luxembourg.',
+  },
+  text: {
+    lu: 'Text',
+    article: 'den',
+    gender: 'm',
+    pos: 'noun',
+    ipa: '/tɛkst/',
+    en: 'text',
+    exampleLu: 'Liest den Text.',
+    exampleEn: 'Read the text.',
+  },
+  bild: {
+    lu: 'Bild',
+    article: 'd’',
+    gender: 'n',
+    pos: 'noun',
+    ipa: '/bilt/',
+    en: 'picture / image',
+    exampleLu: 'Kuckt d’Bild op der Säit.',
+    exampleEn: 'Look at the picture on the page.',
+  },
+  säit: {
+    lu: 'Säit',
+    article: 'd’',
+    gender: 'f',
+    pos: 'noun',
+    ipa: '/zɑɪt/',
+    en: 'page / side',
+    exampleLu: 'Maacht d’Säit zéng op.',
+    exampleEn: 'Open to page ten.',
+  },
+  dialog: {
+    lu: 'Dialog',
+    article: 'den',
+    gender: 'm',
+    pos: 'noun',
+    ipa: '/diːaˈloːk/',
+    en: 'dialogue',
+    exampleLu: 'Lauschtert den Dialog.',
+    exampleEn: 'Listen to the dialogue.',
+  },
+  exercice: {
+    lu: 'Exercice',
+    article: 'den',
+    gender: 'm',
+    pos: 'noun',
+    ipa: '/ɛɡzɛɐˈsis/',
+    en: 'exercise',
+    exampleLu: 'Maacht den Exercice zwee.',
+    exampleEn: 'Do exercise two.',
+  },
+  léisung: {
+    lu: 'Léisung',
+    article: 'd’',
+    gender: 'f',
+    pos: 'noun',
+    ipa: '/ˈleːzuŋ/',
+    en: 'solution / answer key',
+    exampleLu: 'D’Léisung ass op der Websäit.',
+    exampleEn: 'The solution is on the website.',
+  },
+  beispill: {
+    lu: 'Beispill',
+    article: 'd’',
+    gender: 'n',
+    pos: 'noun',
+    ipa: '/ˈbɑɪʃpil/',
+    en: 'example',
+    exampleLu: 'Hei ass e Beispill.',
+    exampleEn: 'Here is an example.',
+  },
+  saz: {
+    lu: 'Saz',
+    article: 'de',
+    gender: 'm',
+    pos: 'noun',
+    ipa: '/zaːts/',
+    en: 'sentence',
+    exampleLu: 'Schreift e kuerze Saz.',
+    exampleEn: 'Write a short sentence.',
+  },
+  wuert: {
+    lu: 'Wuert',
+    article: 'd’',
+    gender: 'n',
+    pos: 'noun',
+    ipa: '/vuɐt/',
+    en: 'word (pl. Wierder)',
+    exampleLu: 'Wat heescht dat Wuert?',
+    exampleEn: 'What does that word mean?',
+  },
+  äntwert: {
+    lu: 'Äntwert',
+    article: 'd’',
+    gender: 'f',
+    pos: 'noun',
+    ipa: '/ˈɛntvɐt/',
+    en: 'answer / reply',
+    exampleLu: 'Dat ass déi richteg Äntwert.',
+    exampleEn: 'That is the right answer.',
+  },
+  buch: {
+    lu: 'Buch',
+    article: 'd’',
+    gender: 'n',
+    pos: 'noun',
+    ipa: '/buːx/',
+    en: 'book',
+    exampleLu: 'Ech liesen e gutt Buch.',
+    exampleEn: 'I am reading a good book.',
+  },
+  auto: {
+    lu: 'Auto',
+    article: 'den',
+    gender: 'm',
+    pos: 'noun',
+    ipa: '/ˈɑʊto/',
+    en: 'car',
+    exampleLu: 'Hien huet en neien Auto.',
+    exampleEn: 'He has a new car.',
+  },
+  haus: {
+    lu: 'Haus',
+    article: 'd’',
+    gender: 'n',
+    pos: 'noun',
+    ipa: '/hɑʊs/',
+    en: 'house',
+    exampleLu: 'D’Haus ass grouss.',
+    exampleEn: 'The house is big.',
+  },
+  stad: {
+    lu: 'Stad',
+    article: 'd’',
+    gender: 'f',
+    pos: 'noun',
+    ipa: '/ʃtaːt/',
+    en: 'city / town',
+    exampleLu: 'Ech fueren an d’Stad.',
+    exampleEn: 'I am going to the city.',
+  },
+  land: {
+    lu: 'Land',
+    article: 'd’',
+    gender: 'n',
+    pos: 'noun',
+    ipa: '/lant/',
+    en: 'country / countryside',
+    exampleLu: 'Lëtzebuerg ass e klengt Land.',
+    exampleEn: 'Luxembourg is a small country.',
+  },
+  schoul: {
+    lu: 'Schoul',
+    article: 'd’',
+    gender: 'f',
+    pos: 'noun',
+    ipa: '/ʃuːl/',
+    en: 'school',
+    exampleLu: 'D’Kanner ginn an d’Schoul.',
+    exampleEn: 'The children go to school.',
+  },
+  frënd: {
+    lu: 'Frënd',
+    article: 'de',
+    gender: 'm',
+    pos: 'noun',
+    ipa: '/fʀənt/',
+    en: 'friend (male)',
+    exampleLu: 'Dat ass mäi Frënd.',
+    exampleEn: 'That is my friend.',
+  },
+  frëndin: {
+    lu: 'Frëndin',
+    article: 'd’',
+    gender: 'f',
+    pos: 'noun',
+    ipa: '/ˈfʀəndin/',
+    en: 'friend (female)',
+  },
+  zäit: {
+    lu: 'Zäit',
+    article: 'd’',
+    gender: 'f',
+    pos: 'noun',
+    ipa: '/tsɑɪt/',
+    en: 'time',
+    exampleLu: 'Hues du haut Zäit?',
+    exampleEn: 'Do you have time today?',
+  },
   kand: { lu: 'Kand', article: 'd’', gender: 'n', pos: 'noun', ipa: '/kant/', en: 'child' },
   kanner: { lu: 'Kanner', article: 'd’', gender: 'pl', pos: 'noun', ipa: '/ˈkanɐ/', en: 'children' },
   mann: { lu: 'Mann', article: 'de', gender: 'm', pos: 'noun', ipa: '/man/', en: 'man / husband' },
   fra: { lu: 'Fra', article: 'd’', gender: 'f', pos: 'noun', ipa: '/fʀaː/', en: 'woman / wife' },
-  léieren: { lu: 'léieren', pos: 'verb', ipa: '/ˈleːɪɐən/', en: 'to learn / to study' },
+  proff: { lu: 'Proff', article: 'de', gender: 'm', pos: 'noun', ipa: '/pʀof/', en: 'teacher / professor' },
+  student: { lu: 'Student', article: 'de', gender: 'm', pos: 'noun', ipa: '/ʃtuˈdɛnt/', en: 'student (m)' },
+  // Common verbs
+  léieren: {
+    lu: 'léieren',
+    pos: 'verb',
+    ipa: '/ˈleːɪɐən/',
+    en: 'to learn / to study',
+    exampleLu: 'Ech léieren Lëtzebuergesch.',
+    exampleEn: 'I am learning Luxembourgish.',
+  },
   liesen: { lu: 'liesen', pos: 'verb', ipa: '/ˈliːzən/', en: 'to read' },
   schreiwen: { lu: 'schreiwen', pos: 'verb', ipa: '/ˈʃʀɑɪvən/', en: 'to write' },
   kachen: { lu: 'kachen', pos: 'verb', ipa: '/ˈkaxən/', en: 'to cook' },
-  lafen: { lu: 'lafen', pos: 'verb', ipa: '/ˈlaːfən/', en: 'to run / to walk' },
+  lafen: { lu: 'lafen', pos: 'verb', ipa: '/ˈlaːfən/', en: 'to run' },
   kafen: { lu: 'kafen', pos: 'verb', ipa: '/ˈkaːfən/', en: 'to buy' },
-  verstoen: { lu: 'verstoen', pos: 'verb', ipa: '/fɛɐˈʃtoːən/', en: 'to understand' },
+  verstoen: {
+    lu: 'verstoen',
+    pos: 'verb',
+    ipa: '/fɛɐˈʃtoːən/',
+    en: 'to understand',
+    exampleLu: 'Ech verstinn net.',
+    exampleEn: 'I do not understand.',
+  },
   froen: { lu: 'froen', pos: 'verb', ipa: '/ˈfʀoːən/', en: 'to ask' },
   äntweren: { lu: 'äntweren', pos: 'verb', ipa: '/ˈɛntvɐən/', en: 'to answer' },
+  kucken: { lu: 'kucken', pos: 'verb', ipa: '/ˈkukən/', en: 'to look / to watch' },
+  maachen: { lu: 'maachen', pos: 'verb', ipa: '/ˈmaːxən/', en: 'to do / to make' },
+  sinn: { lu: 'sinn', pos: 'verb', ipa: '/zin/', en: 'to be' },
+  hunn: { lu: 'hunn', pos: 'verb', ipa: '/hun/', en: 'to have' },
+  goen: { lu: 'goen', pos: 'verb', ipa: '/ˈɡoːən/', en: 'to go' },
+  // Common adjectives
   gutt: { lu: 'gutt', pos: 'adj', ipa: '/ɡut/', en: 'good / well' },
   frou: { lu: 'frou', pos: 'adj', ipa: '/fʀuː/', en: 'happy / glad' },
   grouss: { lu: 'grouss', pos: 'adj', ipa: '/ɡʀuːs/', en: 'big / tall' },
   kleng: { lu: 'kleng', pos: 'adj', ipa: '/klæŋ/', en: 'small / short' },
   schéin: { lu: 'schéin', pos: 'adj', ipa: '/ʃeɪn/', en: 'beautiful / nice' },
+  flott: { lu: 'flott', pos: 'adj', ipa: '/flot/', en: 'nice / cool / great' },
   séier: { lu: 'séier', pos: 'adj', ipa: '/ˈzeːɪɐ/', en: 'fast / quickly' },
   lues: { lu: 'lues', pos: 'adj', ipa: '/luːəs/', en: 'slow / quietly' },
   nei: { lu: 'nei', pos: 'adj', ipa: '/nɑɪ/', en: 'new' },
   al: { lu: 'al', pos: 'adj', ipa: '/aːl/', en: 'old' },
   deier: { lu: 'deier', pos: 'adj', ipa: '/ˈdɑɪɐ/', en: 'expensive' },
   bëlleg: { lu: 'bëlleg', pos: 'adj', ipa: '/ˈbələɕ/', en: 'cheap' },
+  richteg: { lu: 'richteg', pos: 'adj', ipa: '/ˈʀiɕtəɕ/', en: 'right / correct / true' },
+  falsch: { lu: 'falsch', pos: 'adj', ipa: '/falʃ/', en: 'wrong / false' },
+  kalt: { lu: 'kalt', pos: 'adj', ipa: '/kalt/', en: 'cold' },
+  waarm: { lu: 'waarm', pos: 'adj', ipa: '/vaːm/', en: 'warm' },
+  // Food & everyday nouns
   apel: { lu: 'Apel', article: 'den', gender: 'm', pos: 'noun', ipa: '/ˈaːpəl/', en: 'apple' },
   téi: { lu: 'Téi', article: 'den', gender: 'm', pos: 'noun', ipa: '/teɪ/', en: 'tea' },
   béier: { lu: 'Béier', article: 'de', gender: 'm', pos: 'noun', ipa: '/ˈbeːɪɐ/', en: 'beer' },
@@ -112,8 +369,7 @@ const A1_BUILTIN_REF: Record<
   zëmmer: { lu: 'Zëmmer', article: 'd’', gender: 'n', pos: 'noun', ipa: '/ˈtsəmɐ/', en: 'room' },
   buedzëmmer: { lu: 'Buedzëmmer', article: 'd’', gender: 'n', pos: 'noun', ipa: '/ˈbuːətˌtsəmɐ/', en: 'bathroom' },
   schlofzëmmer: { lu: 'Schlofzëmmer', article: 'd’', gender: 'n', pos: 'noun', ipa: '/ˈʃloːfˌtsəmɐ/', en: 'bedroom' },
-  lëtzebuerg: { lu: 'Lëtzebuerg', pos: 'noun', ipa: '/ˈlətsəbuɐɕ/', en: 'Luxembourg' },
-  lëtzebuergesch: { lu: 'Lëtzebuergesch', pos: 'noun', ipa: '/ˈlətsəbuɐɡəʃ/', en: 'Luxembourgish (language)' },
+  // Days of the week
   méindeg: { lu: 'Méindeg', article: 'de', gender: 'm', pos: 'noun', ipa: '/ˈmeɪndəɕ/', en: 'Monday' },
   dënschdeg: { lu: 'Dënschdeg', article: 'den', gender: 'm', pos: 'noun', ipa: '/ˈdənʃdəɕ/', en: 'Tuesday' },
   mëttwoch: { lu: 'Mëttwoch', article: 'de', gender: 'm', pos: 'noun', ipa: '/ˈmətvox/', en: 'Wednesday' },
@@ -121,6 +377,8 @@ const A1_BUILTIN_REF: Record<
   freideg: { lu: 'Freideg', article: 'de', gender: 'm', pos: 'noun', ipa: '/ˈfʀɑɪdəɕ/', en: 'Friday' },
   samschdeg: { lu: 'Samschdeg', article: 'de', gender: 'm', pos: 'noun', ipa: '/ˈzamʃdəɕ/', en: 'Saturday' },
   sonndeg: { lu: 'Sonndeg', article: 'de', gender: 'm', pos: 'noun', ipa: '/ˈzondəɕ/', en: 'Sunday' },
+  // Numbers 0–10
+  null: { lu: 'null', pos: 'number', ipa: '/nul/', en: 'zero' },
   een: { lu: 'een', pos: 'number', ipa: '/eːn/', en: 'one' },
   zwee: { lu: 'zwee', pos: 'number', ipa: '/tsveː/', en: 'two' },
   dräi: { lu: 'dräi', pos: 'number', ipa: '/dʀɑɪ/', en: 'three' },
@@ -134,7 +392,7 @@ const A1_BUILTIN_REF: Record<
 };
 
 /**
- * Rule-based Luxembourgish IPA estimator aligned with LOD.lu conventions.
+ * Refined Luxembourgish IPA estimator aligned closely with LOD.lu transcription conventions.
  */
 export function estimateLuxembourgishIpa(raw: string): string {
   const cleaned = cleanSingleTerm(raw.split('/')[0] ?? raw).toLowerCase();
@@ -144,6 +402,9 @@ export function estimateLuxembourgishIpa(raw: string): string {
   const rules: Array<[RegExp, string]> = [
     [/éier/g, 'eːɪɐ'],
     [/iéier/g, 'iːɐ'],
+    [/uerg/g, 'uɐɡ'],
+    [/uert/g, 'uɐt'],
+    [/uer/g, 'uɐ'],
     [/éi/g, 'eɪ'],
     [/äi/g, 'ɑɪ'],
     [/ei/g, 'ɑɪ'],
@@ -179,6 +440,36 @@ export function estimateLuxembourgishIpa(raw: string): string {
   }
 
   return `/${s}/`;
+}
+
+function buildStarterExample(
+  word: string,
+  pos: VocabItem['pos'] | undefined,
+  article: string | undefined,
+  en: string | undefined
+): { exampleLu?: string; exampleEn?: string } {
+  const cleanWord = word.split('/')[0]?.trim() || word;
+  if (!cleanWord) return {};
+  if (pos === 'noun') {
+    const art = article ? `${article}${article.endsWith('’') ? '' : ' '}` : '';
+    return {
+      exampleLu: `Dat ass ${art}${cleanWord}.`,
+      exampleEn: en ? `That is the ${en.split('/')[0].trim()}.` : undefined,
+    };
+  }
+  if (pos === 'verb') {
+    return {
+      exampleLu: `Mir ${cleanWord.toLowerCase()} haut.`,
+      exampleEn: en ? `We ${en.replace(/^to\s+/i, '').split('/')[0].trim()} today.` : undefined,
+    };
+  }
+  if (pos === 'adj') {
+    return {
+      exampleLu: `Dat ass ganz ${cleanWord.toLowerCase()}.`,
+      exampleEn: en ? `That is very ${en.split(';')[0].split('/')[0].trim()}.` : undefined,
+    };
+  }
+  return {};
 }
 
 function analyzeWordHeuristics(raw: string): Omit<VocabSuggestion, 'source' | 'note'> {
@@ -221,7 +512,10 @@ function analyzeWordHeuristics(raw: string): Omit<VocabSuggestion, 'source' | 'n
       first[0] === first[0].toUpperCase() &&
       first[0] !== first[0].toLowerCase();
 
-    if (isCapitalized) {
+    // Language/nationality ending in -esch (e.g. Lëtzebuergesch, Däitsch, Franséisch) -> adj in LOD.lu
+    if (/esch$/i.test(first)) {
+      pos = 'adj';
+    } else if (isCapitalized) {
       pos = 'noun';
       if (/(ung|heet|keet|schaf|sprooch|atioun|éit)$/i.test(first)) {
         gender = 'f';
@@ -255,8 +549,8 @@ function mapLodPos(rawPos: string | undefined): {
 } {
   if (!rawPos) return {};
   const p = rawPos.toLowerCase();
+  if (p.includes('adjektiv') || p.includes('adj')) return { pos: 'adj' };
   if (p.includes('verb')) return { pos: 'verb' };
-  if (p.includes('adj')) return { pos: 'adj' };
   if (p.includes('subst') || p.includes('noun') || p.includes('nom')) {
     if (p.includes('fem') || p.includes('weibl') || /\bf\b/.test(p)) {
       return { pos: 'noun', gender: 'f', article: 'd’' };
@@ -272,97 +566,28 @@ function mapLodPos(rawPos: string | undefined): {
   return {};
 }
 
-function extractString(value: unknown): string | undefined {
-  if (typeof value === 'string' && value.trim()) return value.trim();
-  return undefined;
-}
-
-/**
- * Extracts English meaning(s) from flexible LOD.lu Public API response shapes.
- */
-function extractLodEnglishMeaning(entry: Record<string, unknown>): string | undefined {
-  const direct =
-    extractString(entry.translation) ||
-    extractString(entry.english) ||
-    extractString(entry.en);
-  if (direct) return direct;
-
-  // Nested `translations: { en: ... }`
-  const translations = entry.translations as Record<string, unknown> | undefined;
-  if (translations) {
-    if (typeof translations.en === 'string' && translations.en.trim()) {
-      return translations.en.trim();
-    }
-    if (Array.isArray(translations.en)) {
-      const joined = translations.en
-        .map((t) => (typeof t === 'string' ? t : extractString((t as Record<string, unknown>)?.text)))
-        .filter(Boolean)
-        .slice(0, 3)
-        .join(', ');
-      if (joined) return joined;
-    }
-  }
-
-  // Array `meanings` or `senses`
-  const meanings = (entry.meanings ?? entry.senses) as unknown[] | undefined;
-  if (Array.isArray(meanings)) {
-    const collected: string[] = [];
-    for (const m of meanings.slice(0, 2)) {
-      const rec = m as Record<string, unknown>;
-      const t =
-        extractString(rec.en) ||
-        extractString(rec.english) ||
-        extractString(rec.translation) ||
-        extractString(rec.definition);
-      if (t) collected.push(t);
-    }
-    if (collected.length > 0) return collected.join('; ');
-  }
-
-  return undefined;
-}
-
-function extractLodIpa(entry: Record<string, unknown>): string | undefined {
-  const raw =
-    extractString(entry.ipa) ||
-    extractString(entry.phonetic) ||
-    extractString(entry.pronunciation) ||
-    extractString(entry.transcription);
-  if (!raw) return undefined;
-  return raw.startsWith('/') ? raw : `/${raw}/`;
-}
-
-function extractLodExample(entry: Record<string, unknown>): {
-  exampleLu?: string;
-  exampleEn?: string;
-} {
-  const examples = entry.examples as unknown[] | undefined;
-  if (Array.isArray(examples) && examples.length > 0) {
-    const first = examples[0] as Record<string, unknown>;
-    return {
-      exampleLu: extractString(first.lb) || extractString(first.text) || extractString(first.lu),
-      exampleEn: extractString(first.en) || extractString(first.translation),
-    };
-  }
-  return {};
-}
-
-/**
- * Enriches a vocabulary word using:
- * 1) Official LOD.lu Public API (IPA, English meaning, POS, gender, example)
- * 2) Built-in A1 reference dictionary (accurate LOD-style IPA & English meaning)
- * 3) Smart offline Luxembourgish heuristic estimator
- */
 export async function suggestVocabDetails(rawInput: string): Promise<VocabSuggestion> {
   const heuristics = analyzeWordHeuristics(rawInput);
   const lemma = resolveLemma(rawInput.split('/')[0] ?? rawInput);
   const builtin = lemma ? A1_BUILTIN_REF[lemma.toLowerCase()] : undefined;
 
-  // 1) Try official LOD.lu Public API
+  // Skip LOD API for known proper nouns (names/countries)
+  if (isProperNounToken(rawInput) && !builtin) {
+    return {
+      lu: rawInput.trim(),
+      pos: 'noun',
+      en: rawInput.trim(),
+      ipa: estimateLuxembourgishIpa(rawInput),
+      source: 'smart-estimate',
+      note: 'Proper noun detected (name/place) — skipped LOD.lu lookup.',
+    };
+  }
+
+  // 1) Try official LOD.lu Public API with deep extraction
   if (lemma && !lemma.includes(' ')) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3000);
+      const timer = setTimeout(() => controller.abort(), 3200);
       const res = await fetch(
         `https://lod.lu/api/en/search?query=${encodeURIComponent(lemma)}`,
         { signal: controller.signal }
@@ -385,7 +610,7 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
 
         if (entryId) {
           const detailCtrl = new AbortController();
-          const detailTimer = setTimeout(() => detailCtrl.abort(), 3000);
+          const detailTimer = setTimeout(() => detailCtrl.abort(), 3200);
           const detailRes = await fetch(
             `https://lod.lu/api/en/entry/${encodeURIComponent(entryId)}`,
             { signal: detailCtrl.signal }
@@ -394,54 +619,79 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
 
           if (detailRes.ok) {
             const entry = (await detailRes.json()) as Record<string, unknown>;
-            const rawPos =
-              extractString(entry.partOfSpeech) ||
-              extractString(entry.pos) ||
-              extractString(entry.grammaticalCategory) ||
-              extractString(entry.wordType) ||
-              extractString(entry.gender);
-            const mapped = mapLodPos(rawPos);
+            const mapped = mapLodPos(extractLodPosRaw(entry));
             const ipaFromApi = extractLodIpa(entry);
-            const enFromApi = extractLodEnglishMeaning(entry);
+            const enFromApi = extractLodEnglishMeanings(entry);
             const ex = extractLodExample(entry);
+
+            const finalPos = mapped.pos ?? builtin?.pos ?? heuristics.pos;
+            const finalArt = mapped.article ?? builtin?.article ?? heuristics.article;
+            const finalEn = enFromApi || builtin?.en;
+            const generatedEx = buildStarterExample(
+              builtin?.lu ?? heuristics.lu ?? rawInput,
+              finalPos,
+              finalArt,
+              finalEn
+            );
 
             return {
               ...heuristics,
               ...builtin,
-              pos: mapped.pos ?? builtin?.pos ?? heuristics.pos,
+              pos: finalPos,
               gender: mapped.gender ?? builtin?.gender ?? heuristics.gender,
-              article: mapped.article ?? builtin?.article ?? heuristics.article,
+              article: finalArt,
               ipa: ipaFromApi || builtin?.ipa || heuristics.ipa,
-              en: enFromApi || builtin?.en,
-              exampleLu: ex.exampleLu || builtin?.exampleLu,
-              exampleEn: ex.exampleEn || builtin?.exampleEn,
+              en: finalEn,
+              exampleLu: ex.exampleLu || builtin?.exampleLu || generatedEx.exampleLu,
+              exampleEn: ex.exampleEn || builtin?.exampleEn || generatedEx.exampleEn,
               source: 'lod-api',
-              note: enFromApi
-                ? 'Filled directly from LOD.lu (IPA, meaning, POS & gender).'
-                : 'Filled from LOD.lu API (please check the English meaning).',
+              note:
+                lemma.toLowerCase() === 'lëtzebuergesch'
+                  ? 'Filled from LOD.lu — listed as adj. (“lëtzebuergesch”), also used as a noun for the language.'
+                  : finalEn
+                    ? 'Filled directly from LOD.lu (POS, gender, IPA, meaning & example).'
+                    : 'Filled POS/IPA from LOD.lu — please double-check the English meaning.',
             };
           }
         }
       }
     } catch {
-      // Offline or CORS blocked — continue to built-in reference dictionary
+      // Offline or CORS blocked — continue to built-in LOD-aligned dictionary
     }
   }
 
-  // 2) Built-in A1 reference dictionary (accurate LOD-aligned IPA & meaning)
+  // 2) Built-in LOD-aligned A1 dictionary (handles Fro, Kapitel, Cours, Lëtzebuergesch, etc.)
   if (builtin) {
+    const generatedEx = buildStarterExample(
+      builtin.lu ?? rawInput,
+      builtin.pos,
+      builtin.article,
+      builtin.en
+    );
     return {
       ...heuristics,
       ...builtin,
+      exampleLu: builtin.exampleLu || generatedEx.exampleLu,
+      exampleEn: builtin.exampleEn || generatedEx.exampleEn,
       source: 'builtin-dict',
-      note: 'Filled from built-in A1 LOD-aligned dictionary (IPA & English meaning).',
+      note:
+        lemma.toLowerCase() === 'lëtzebuergesch'
+          ? 'LOD.lu lists lëtzebuergesch as adj. (also used as a noun when referring to the language).'
+          : 'Filled from built-in A1 LOD-aligned dictionary (POS, gender, IPA, meaning & example).',
     };
   }
 
-  // 3) Smart offline heuristic estimate
+  // 3) Smart heuristic estimate with starter example sentence
+  const generatedEx = buildStarterExample(
+    heuristics.lu ?? rawInput,
+    heuristics.pos,
+    heuristics.article,
+    undefined
+  );
   return {
     ...heuristics,
+    ...generatedEx,
     source: 'smart-estimate',
-    note: 'Smart estimate (IPA, part of speech, gender). Click LOD to confirm official meaning & IPA.',
+    note: 'Smart estimate (POS, gender, IPA & starter sentence). Click LOD to double-check.',
   };
 }

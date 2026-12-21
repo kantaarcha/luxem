@@ -1,5 +1,14 @@
 import type { VocabItem } from '../types';
 import { getLodUrl, resolveLemma, cleanSingleTerm } from './tts';
+import {
+  extractLodEnglishMeanings,
+  extractLodExample,
+  extractLodIpa,
+  extractLodPosRaw,
+  extractString,
+  isProperNounToken,
+} from './lodHelpers';
+import { A1_BUILTIN_REF } from './vocabAssist';
 
 export type TranslateDirection = 'lb-en' | 'en-lb';
 
@@ -13,7 +22,7 @@ export interface LodLookupResult {
   en: string;
   exampleLu?: string;
   exampleEn?: string;
-  source: 'lod-api' | 'local-lod-index';
+  source: 'lod-api' | 'local-lod-index' | 'proper-noun';
   lodUrl: string;
   idiomNote?: string;
 }
@@ -35,8 +44,6 @@ export function getGoogleTranslateWebUrl(
 
 /**
  * Fast full-sentence text translation via Google Translate (text only — NEVER TTS).
- * Runs independently in parallel with LOD.lu word-by-word lookup so the user
- * gets an instant sentence overview while LOD.lu details load.
  */
 export async function fetchGoogleSentenceTranslation(
   rawQuery: string,
@@ -71,74 +78,6 @@ export async function fetchGoogleSentenceTranslation(
   }
 }
 
-function extractStr(val: unknown): string | undefined {
-  return typeof val === 'string' && val.trim() ? val.trim() : undefined;
-}
-
-function extractTranslationsEn(entry: Record<string, unknown>): string | undefined {
-  const direct =
-    extractStr(entry.translation) ||
-    extractStr(entry.english) ||
-    extractStr(entry.en);
-  if (direct) return direct;
-
-  const translations = entry.translations as Record<string, unknown> | undefined;
-  if (translations) {
-    if (typeof translations.en === 'string' && translations.en.trim()) {
-      return translations.en.trim();
-    }
-    if (Array.isArray(translations.en)) {
-      const joined = translations.en
-        .map((t) =>
-          typeof t === 'string'
-            ? t
-            : extractStr((t as Record<string, unknown>)?.text)
-        )
-        .filter(Boolean)
-        .slice(0, 4)
-        .join(', ');
-      if (joined) return joined;
-    }
-  }
-
-  const meanings = (entry.meanings ?? entry.senses) as unknown[] | undefined;
-  if (Array.isArray(meanings)) {
-    const out: string[] = [];
-    for (const m of meanings.slice(0, 3)) {
-      const rec = m as Record<string, unknown>;
-      const t =
-        extractStr(rec.en) ||
-        extractStr(rec.english) ||
-        extractStr(rec.translation) ||
-        extractStr(rec.definition);
-      if (t) out.push(t);
-    }
-    if (out.length > 0) return out.join('; ');
-  }
-
-  return undefined;
-}
-
-function extractExample(entry: Record<string, unknown>): {
-  exampleLu?: string;
-  exampleEn?: string;
-} {
-  const examples = entry.examples as unknown[] | undefined;
-  if (Array.isArray(examples) && examples.length > 0) {
-    const first = examples[0] as Record<string, unknown>;
-    return {
-      exampleLu:
-        extractStr(first.lb) || extractStr(first.text) || extractStr(first.lu),
-      exampleEn: extractStr(first.en) || extractStr(first.translation),
-    };
-  }
-  return {};
-}
-
-/**
- * Curated everyday idioms & expressions where literal translation fails.
- * Referenced strictly from LOD.lu usage.
- */
 const LOD_IDIOMS: Array<{
   lu: string;
   en: string;
@@ -220,8 +159,9 @@ const LOD_IDIOMS: Array<{
 ];
 
 /**
- * Looks up Luxembourgish ↔ English strictly via LOD.lu API + curated LOD-aligned local index.
- * Never calls Google Translate.
+ * Looks up Luxembourgish ↔ English via LOD.lu API (deep extraction),
+ * built-in A1 dictionary (`Fro`, `Kapitel`, `Cours`, etc.), curated idioms,
+ * and skips proper nouns like `Alex`, `Paul`, or `Thailand`.
  */
 export async function lookupLodDictionary(
   rawQuery: string,
@@ -230,6 +170,21 @@ export async function lookupLodDictionary(
 ): Promise<LodLookupResult[]> {
   const q = rawQuery.trim();
   if (!q) return [];
+
+  // Skip LOD lookup for proper nouns (names/places)
+  if (isProperNounToken(q)) {
+    return [
+      {
+        id: `proper-${q.toLowerCase()}`,
+        lu: q,
+        pos: 'proper noun',
+        en: `${q} (name / place — not translated)`,
+        source: 'proper-noun',
+        lodUrl: getLodUrl(q),
+      },
+    ];
+  }
+
   const qLower = q.toLowerCase();
   const qCleaned = cleanSingleTerm(q).toLowerCase();
   const qLemma = direction === 'lb-en' ? resolveLemma(q) : qLower;
@@ -244,7 +199,7 @@ export async function lookupLodDictionary(
     results.push(item);
   };
 
-  // 1) Try official LOD.lu Public API (search for LB->EN, translations for EN->LB)
+  // 1) Try official LOD.lu Public API with deep English meaning extraction
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3200);
@@ -269,21 +224,17 @@ export async function lookupLodDictionary(
       const topItems = rawItems.slice(0, 6);
       for (const raw of topItems) {
         const rec = raw as Record<string, unknown>;
-        const id = extractStr(rec.id) || extractStr(rec.lod_id);
+        const id = extractString(rec.id) || extractString(rec.lod_id);
         let word =
-          extractStr(rec.word) ||
-          extractStr(rec.lemma) ||
-          extractStr(rec.lu) ||
-          extractStr(rec.lb);
-        let en = extractTranslationsEn(rec);
-        let ipa = extractStr(rec.ipa) || extractStr(rec.phonetic);
-        let pos =
-          extractStr(rec.partOfSpeech) ||
-          extractStr(rec.pos) ||
-          extractStr(rec.grammaticalCategory);
-        let example = extractExample(rec);
+          extractString(rec.word) ||
+          extractString(rec.lemma) ||
+          extractString(rec.lu) ||
+          extractString(rec.lb);
+        let en = extractLodEnglishMeanings(rec);
+        let ipa = extractLodIpa(rec);
+        let pos = extractLodPosRaw(rec);
+        let example = extractLodExample(rec);
 
-        // Fetch entry detail if translation/IPA missing and we have an ID
         if (id && (!en || !word || !ipa)) {
           try {
             const dCtrl = new AbortController();
@@ -295,29 +246,30 @@ export async function lookupLodDictionary(
             clearTimeout(dTimer);
             if (dRes.ok) {
               const entry = (await dRes.json()) as Record<string, unknown>;
-              word = word || extractStr(entry.lemma) || extractStr(entry.word);
-              en = en || extractTranslationsEn(entry);
-              ipa = ipa || extractStr(entry.ipa) || extractStr(entry.phonetic);
-              pos =
-                pos ||
-                extractStr(entry.partOfSpeech) ||
-                extractStr(entry.grammaticalCategory);
-              if (!example.exampleLu) example = extractExample(entry);
+              word = word || extractString(entry.lemma) || extractString(entry.word);
+              en = en || extractLodEnglishMeanings(entry);
+              ipa = ipa || extractLodIpa(entry);
+              pos = pos || extractLodPosRaw(entry);
+              if (!example.exampleLu) example = extractLodExample(entry);
             }
           } catch {
             // keep partial entry
           }
         }
 
-        if (word && (en || id)) {
+        // Cross-check built-in dictionary if API omitted EN meaning for a common A1 word
+        const builtinFallback = word ? A1_BUILTIN_REF[resolveLemma(word)] : undefined;
+        const resolvedEn = en || builtinFallback?.en;
+
+        if (word && (resolvedEn || id)) {
           pushUnique({
             id: `lod-api-${id || word}`,
             lu: word,
-            pos,
-            ipa: ipa ? (ipa.startsWith('/') ? ipa : `/${ipa}/`) : undefined,
-            en: en || 'Open LOD.lu article for full definition',
-            exampleLu: example.exampleLu,
-            exampleEn: example.exampleEn,
+            pos: pos || builtinFallback?.pos,
+            ipa: ipa || builtinFallback?.ipa,
+            en: resolvedEn || 'See LOD.lu entry for full definition',
+            exampleLu: example.exampleLu || builtinFallback?.exampleLu,
+            exampleEn: example.exampleEn || builtinFallback?.exampleEn,
             source: 'lod-api',
             lodUrl: getLodUrl(word, id),
           });
@@ -325,10 +277,36 @@ export async function lookupLodDictionary(
       }
     }
   } catch {
-    // Offline or CORS blocked — continue smoothly with local LOD-aligned index
+    // Offline or CORS blocked — continue smoothly with local LOD-aligned indexes
   }
 
-  // 2) Match curated idioms & expressions
+  // 2) Built-in LOD-aligned A1 dictionary (catches Fro, Kapitel, Cours, Lëtzebuergesch, etc.)
+  for (const [key, entry] of Object.entries(A1_BUILTIN_REF)) {
+    const luStr = (entry.lu ?? key).toLowerCase();
+    const enStr = (entry.en ?? '').toLowerCase();
+    const matched =
+      direction === 'lb-en'
+        ? key === qLemma || key === qCleaned || luStr === qLower || luStr.includes(qCleaned)
+        : enStr.includes(qLower);
+
+    if (matched && entry.en) {
+      pushUnique({
+        id: `builtin-${key}`,
+        lu: entry.lu ?? key,
+        article: entry.article,
+        gender: entry.gender,
+        pos: entry.pos,
+        ipa: entry.ipa,
+        en: entry.en,
+        exampleLu: entry.exampleLu,
+        exampleEn: entry.exampleEn,
+        source: 'local-lod-index',
+        lodUrl: getLodUrl(entry.lu ?? key),
+      });
+    }
+  }
+
+  // 3) Curated idioms & expressions
   for (const idiom of LOD_IDIOMS) {
     const match =
       direction === 'lb-en'
@@ -352,7 +330,7 @@ export async function lookupLodDictionary(
     }
   }
 
-  // 3) Match local A1 vocabulary + commands + custom words (supports lemma matching like Wierder -> Wuert)
+  // 4) Local A1 vocabulary + commands + custom words (supports lemma matching like Wierder -> Wuert)
   for (const item of localVocab) {
     const luLower = item.lu.toLowerCase();
     const luLemma = resolveLemma(item.lu);
