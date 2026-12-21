@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { X, Search, BookOpen } from 'lucide-react';
 import { INSTRUCTIONS } from '../data/a1/instructions';
+import { SpeakButton } from './SpeakButton';
 
 interface InstructionDrawerProps {
   open: boolean;
@@ -66,10 +67,13 @@ export const InstructionDrawer: React.FC<InstructionDrawerProps> = ({
               key={item.lu}
               className="rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] p-3"
             >
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="font-display text-sm font-semibold text-[var(--ink-primary)]">
-                  {item.lu}
-                </span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1">
+                  <span className="font-display text-sm font-semibold text-[var(--ink-primary)]">
+                    {item.lu}
+                  </span>
+                  <SpeakButton text={item.lu} />
+                </div>
                 {item.ipa && (
                   <span className="text-[11px] text-[var(--ink-muted)]">
                     {item.ipa}

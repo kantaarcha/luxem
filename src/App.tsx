@@ -18,6 +18,7 @@ import {
   BookMarked,
   ExternalLink,
   X,
+  GraduationCap,
 } from 'lucide-react';
 import { CHAPTERS, SDL_LINKS } from './data/a1/chapters';
 import { BUILTIN_VOCAB } from './data/a1/vocab';
@@ -35,6 +36,7 @@ import { VocabView } from './components/VocabView';
 import { InstructionsView, OrthografieView } from './components/ReferenceViews';
 import { InstructionDrawer } from './components/InstructionDrawer';
 import { AddVocabModal } from './components/AddVocabModal';
+import { TutorialModal } from './components/TutorialModal';
 
 // Lazy-load ChapterWorkspace so pdfjs-dist is code-split out of initial bundle
 const ChapterWorkspace = lazy(() =>
@@ -55,6 +57,13 @@ export default function App() {
   const [instructionDrawerOpen, setInstructionDrawerOpen] = useState(false);
   const [addVocabOpen, setAddVocabOpen] = useState(false);
   const [scratchpadOpen, setScratchpadOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(() => {
+    try {
+      return !localStorage.getItem('luxem_tutorial_seen_v1');
+    } catch {
+      return false;
+    }
+  });
 
   // Ephemeral local media files (never uploaded, never stored in localStorage)
   const [pdfFile, setPdfFile] = useState<File | null>(null);
@@ -257,25 +266,14 @@ export default function App() {
             onClick={() => setSection('overview')}
             className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-left"
           >
-            <span
-              className={`flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg transition ${
-                state.theme === 'dark' ? 'bg-white/95 p-0.5 shadow-xs' : ''
-              }`}
-            >
-              <img
-                src="/logo.png"
-                alt="Luxem logo"
-                className="h-full w-full object-contain"
-              />
-            </span>
-            <span className="font-display text-xl font-bold tracking-tight text-[var(--accent)]">
+            <span className="font-display text-2xl font-bold tracking-tight text-[var(--accent)]">
               Luxem
             </span>
             <span className="rounded-md bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-[var(--accent)]">
               A1
             </span>
             <span className="hidden text-[10px] font-medium text-[var(--ink-muted)] sm:inline">
-              v1.0.1
+              v1.0.2
             </span>
           </button>
         </div>
@@ -423,6 +421,15 @@ export default function App() {
             title="Import backup (JSON)"
           >
             <Upload className="h-4 w-4" />
+          </button>
+
+          <button
+            onClick={() => setTutorialOpen(true)}
+            className="flex h-9 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-surface)]/80 px-2.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--accent)]"
+            title="Open how-to tutorial"
+          >
+            <GraduationCap className="h-4 w-4" />
+            <span className="hidden md:inline">Guide</span>
           </button>
 
           <button
@@ -630,6 +637,24 @@ export default function App() {
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
+            <div className="flex items-center gap-1 border-b border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5">
+              {['ë', 'é', 'ä', '’'].map((ch) => (
+                <button
+                  key={ch}
+                  type="button"
+                  onClick={() =>
+                    setState((prev) => ({
+                      ...prev,
+                      quickScratchpad: prev.quickScratchpad + ch,
+                    }))
+                  }
+                  className="rounded border border-[var(--border)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  title={`Insert ${ch}`}
+                >
+                  {ch}
+                </button>
+              ))}
+            </div>
             <textarea
               value={state.quickScratchpad}
               onChange={(e) =>
@@ -681,6 +706,19 @@ export default function App() {
         defaultChapterId={activeChapter.id}
         onClose={() => setAddVocabOpen(false)}
         onAdd={addCustomVocab}
+      />
+      <TutorialModal
+        open={tutorialOpen}
+        onClose={(markSeen) => {
+          setTutorialOpen(false);
+          if (markSeen) {
+            try {
+              localStorage.setItem('luxem_tutorial_seen_v1', '1');
+            } catch {
+              // ignore storage errors
+            }
+          }
+        }}
       />
     </div>
   );

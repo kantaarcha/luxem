@@ -9,13 +9,20 @@ import {
   Search,
   Volume2,
   BookOpen,
+  Copy,
+  Check,
 } from 'lucide-react';
 import type { Chapter, ChapterProgress, VocabItem } from '../types';
 import { GRAMMAR_POINTS } from '../data/a1/grammar';
+import { getLodUrl } from '../utils/tts';
 import { PdfPane } from './PdfPane';
 import { AudioBar } from './AudioBar';
+import { SpeakButton } from './SpeakButton';
+import { AbbrHint } from './AbbrHint';
 
 type CompanionTab = 'vocab' | 'grammar' | 'notes' | 'links';
+
+const ACCENTS = ['ë', 'é', 'ä', '’', 'Ë', 'É', 'Ä'];
 
 interface ChapterWorkspaceProps {
   chapter: Chapter;
@@ -50,6 +57,7 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
   const [vocabFilter, setVocabFilter] = useState('');
   const [showCompanion, setShowCompanion] = useState(true);
   const [splitPercent, setSplitPercent] = useState(58);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
 
@@ -67,6 +75,12 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
         v.en.toLowerCase().includes(q)
     );
   }, [chapterVocab, vocabFilter]);
+
+  const handleCopy = (id: string, text: string) => {
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1500);
+  };
 
   const startResize = () => {
     draggingRef.current = true;
@@ -94,15 +108,15 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
       {/* Chapter sub-header toolbar */}
       <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg-surface)] px-4">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span
-            className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold ${
+          <AbbrHint
+            term={chapter.isReview ? 'wk' : 'k'}
+            label={chapter.code}
+            className={`shrink-0 rounded-md px-1 ${
               chapter.isReview
                 ? 'bg-[var(--warning-soft)] text-[var(--warning)]'
                 : 'bg-[var(--accent-soft)] text-[var(--accent)]'
             }`}
-          >
-            {chapter.code}
-          </span>
+          />
           <h1 className="font-display truncate text-lg font-semibold text-[var(--ink-primary)]">
             {chapter.titleLu}
           </h1>
@@ -159,7 +173,7 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
         {/* Left: Local PDF Reader */}
         <div
           className="min-h-[300px] min-w-0 flex-1 overflow-hidden lg:flex-none"
-          style={showCompanion ? { width: undefined, flexBasis: `${splitPercent}%` } : { flexBasis: '100%' }}
+          style={showCompanion ? { flexBasis: `${splitPercent}%` } : { flexBasis: '100%' }}
         >
           <PdfPane
             chapterTitle={chapter.titleLu}
@@ -181,9 +195,7 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
 
         {/* Right: English Study Companion Panel */}
         {showCompanion && (
-          <div
-            className="flex min-h-0 min-w-0 flex-1 flex-col border-t border-[var(--border)] bg-[var(--bg-surface)] lg:border-t-0"
-          >
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col border-t border-[var(--border)] bg-[var(--bg-surface)] lg:border-t-0">
             {/* Tabs */}
             <div className="flex shrink-0 border-b border-[var(--border)] px-2 pt-1">
               {(
@@ -240,48 +252,84 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
                     </p>
                   ) : (
                     <div className="space-y-2">
-                      {filteredVocab.map((v) => (
-                        <div
-                          key={v.id}
-                          className="rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] px-3.5 py-2.5"
-                        >
-                          <div className="flex items-baseline justify-between gap-2">
-                            <div className="flex items-baseline gap-1.5">
-                              {v.article && (
-                                <span className="text-xs font-medium text-[var(--accent)]">
-                                  {v.article}
+                      {filteredVocab.map((v) => {
+                        const displayWord = v.article ? `${v.article} ${v.lu}` : v.lu;
+                        return (
+                          <div
+                            key={v.id}
+                            className="rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] px-3.5 py-2.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1">
+                                {v.article && (
+                                  <span className="text-xs font-medium text-[var(--accent)]">
+                                    {v.article}
+                                  </span>
+                                )}
+                                <span className="font-display text-base font-semibold text-[var(--ink-primary)]">
+                                  {v.lu}
                                 </span>
-                              )}
-                              <span className="font-display text-base font-semibold text-[var(--ink-primary)]">
-                                {v.lu}
-                              </span>
-                              {v.gender && (
-                                <span className="rounded bg-[var(--bg-subtle)] px-1 text-[10px] font-medium uppercase text-[var(--ink-muted)]">
-                                  {v.gender}
+                                {v.gender && (
+                                  <AbbrHint
+                                    term={v.gender}
+                                    className="rounded bg-[var(--bg-subtle)]"
+                                  />
+                                )}
+                                <SpeakButton text={displayWord} />
+                              </div>
+
+                              <div className="flex shrink-0 items-center gap-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopy(v.id, displayWord)}
+                                  className="rounded-full p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent)]"
+                                  title="Copy word"
+                                >
+                                  {copiedId === v.id ? (
+                                    <Check className="h-3 w-3 text-[var(--success)]" />
+                                  ) : (
+                                    <Copy className="h-3 w-3" />
+                                  )}
+                                </button>
+                                <a
+                                  href={getLodUrl(v.lu)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                                  title="Open in LOD.lu (official Luxembourgish dictionary with native audio)"
+                                >
+                                  LOD
+                                </a>
+                              </div>
+                            </div>
+
+                            <div className="mt-0.5 flex flex-wrap items-baseline justify-between gap-2">
+                              <p className="text-sm font-medium text-[var(--ink-secondary)]">
+                                {v.en}
+                              </p>
+                              {v.ipa && (
+                                <span className="text-[11px] text-[var(--ink-muted)]">
+                                  {v.ipa}
                                 </span>
                               )}
                             </div>
-                            {v.ipa && (
-                              <span className="text-[11px] text-[var(--ink-muted)]">
-                                {v.ipa}
-                              </span>
+
+                            {v.exampleLu && (
+                              <div className="mt-1.5 flex items-start justify-between gap-2 border-l-2 border-[var(--border-strong)] pl-2.5 text-xs text-[var(--ink-muted)]">
+                                <div>
+                                  <span className="font-medium text-[var(--ink-secondary)]">
+                                    {v.exampleLu}
+                                  </span>
+                                  {v.exampleEn && (
+                                    <span className="block">{v.exampleEn}</span>
+                                  )}
+                                </div>
+                                <SpeakButton text={v.exampleLu} />
+                              </div>
                             )}
                           </div>
-                          <p className="mt-0.5 text-sm font-medium text-[var(--ink-secondary)]">
-                            {v.en}
-                          </p>
-                          {v.exampleLu && (
-                            <p className="mt-1.5 border-l-2 border-[var(--border-strong)] pl-2.5 text-xs text-[var(--ink-muted)]">
-                              <span className="font-medium text-[var(--ink-secondary)]">
-                                {v.exampleLu}
-                              </span>
-                              {v.exampleEn && (
-                                <span className="block">{v.exampleEn}</span>
-                              )}
-                            </p>
-                          )}
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -310,8 +358,11 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
                           {g.titleLu}
                         </p>
                       )}
-                      <h3 className="mt-0.5 text-sm font-semibold text-[var(--ink-primary)]">
-                        {g.titleEn}
+                      <h3 className="mt-0.5 flex flex-wrap items-center gap-1 text-sm font-semibold text-[var(--ink-primary)]">
+                        <span>{g.titleEn}</span>
+                        {g.id === 'g-k4-separable-verbs' && (
+                          <AbbrHint term="v2" label="V2" />
+                        )}
                       </h3>
                       <p className="mt-2 text-xs leading-relaxed text-[var(--ink-secondary)]">
                         {g.explanationEn}
@@ -328,18 +379,24 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
                       {g.examples.length > 0 && (
                         <div className="mt-3 space-y-1.5 border-t border-[var(--border)] pt-2.5">
                           {g.examples.map((ex) => (
-                            <div key={ex.lu} className="text-xs">
-                              <span className="font-display font-semibold text-[var(--ink-primary)]">
-                                {ex.lu}
-                              </span>
-                              <span className="ml-2 text-[var(--ink-secondary)]">
-                                — {ex.en}
-                              </span>
-                              {ex.note && (
-                                <span className="ml-1 text-[11px] text-[var(--accent)]">
-                                  ({ex.note})
+                            <div
+                              key={ex.lu}
+                              className="flex items-start justify-between gap-2 text-xs"
+                            >
+                              <div>
+                                <span className="font-display font-semibold text-[var(--ink-primary)]">
+                                  {ex.lu}
                                 </span>
-                              )}
+                                <span className="ml-2 text-[var(--ink-secondary)]">
+                                  — {ex.en}
+                                </span>
+                                {ex.note && (
+                                  <span className="ml-1 text-[11px] text-[var(--accent)]">
+                                    ({ex.note})
+                                  </span>
+                                )}
+                              </div>
+                              <SpeakButton text={ex.lu} />
                             </div>
                           ))}
                         </div>
@@ -351,9 +408,24 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
 
               {tab === 'notes' && (
                 <div className="flex h-full flex-col">
-                  <label className="mb-2 text-xs font-medium text-[var(--ink-secondary)]">
-                    Personal notes for {chapter.titleLu} (auto-saved locally)
-                  </label>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-medium text-[var(--ink-secondary)]">
+                      Notes for {chapter.titleLu} (auto-saved)
+                    </label>
+                    <div className="flex items-center gap-1">
+                      {ACCENTS.slice(0, 4).map((ch) => (
+                        <button
+                          key={ch}
+                          type="button"
+                          onClick={() => onNoteChange(progress.note + ch)}
+                          className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                          title={`Insert ${ch}`}
+                        >
+                          {ch}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <textarea
                     value={progress.note}
                     onChange={(e) => onNoteChange(e.target.value)}
@@ -388,9 +460,29 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
                     <ExternalLink className="h-4 w-4 text-[var(--ink-muted)]" />
                   </a>
 
+                  <a
+                    href="https://lod.lu/en/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] p-4 transition hover:bg-[var(--bg-subtle)]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <BookOpen className="h-5 w-5 text-[var(--accent)]" />
+                      <div>
+                        <p className="font-display text-sm font-semibold text-[var(--ink-primary)]">
+                          LOD.lu — Official Luxembourgish Dictionary
+                        </p>
+                        <p className="text-xs text-[var(--ink-muted)]">
+                          Native speaker audio & English definitions
+                        </p>
+                      </div>
+                    </div>
+                    <ExternalLink className="h-4 w-4 text-[var(--ink-muted)]" />
+                  </a>
+
                   <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)]/60 p-3.5 text-xs text-[var(--ink-muted)]">
                     <p>
-                      To respect INLL copyright, this app does not host or distribute textbook PDFs or audio files. Load your own local copies directly in the PDF pane and Audio bar below.
+                      To respect INLL copyright, this app does not host or download textbook PDFs or audio files automatically. Load your own local copies directly in the PDF pane and Audio bar below.
                     </p>
                   </div>
                 </div>

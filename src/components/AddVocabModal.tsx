@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Plus } from 'lucide-react';
 import { CHAPTERS } from '../data/a1/chapters';
 import type { VocabItem } from '../types';
+import { AbbrHint } from './AbbrHint';
 
 interface AddVocabModalProps {
   open: boolean;
@@ -9,6 +10,8 @@ interface AddVocabModalProps {
   onClose: () => void;
   onAdd: (item: VocabItem) => void;
 }
+
+const ACCENTS = ['ë', 'é', 'ä', '’', 'Ë', 'É', 'Ä'];
 
 export const AddVocabModal: React.FC<AddVocabModalProps> = ({
   open,
@@ -18,6 +21,7 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
 }) => {
   const [lu, setLu] = useState('');
   const [article, setArticle] = useState('');
+  const [gender, setGender] = useState<VocabItem['gender'] | ''>('');
   const [ipa, setIpa] = useState('');
   const [en, setEn] = useState('');
   const [chapterId, setChapterId] = useState(defaultChapterId);
@@ -35,6 +39,7 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
       chapterId,
       lu: lu.trim(),
       article: article.trim() || undefined,
+      gender: gender || undefined,
       pos,
       ipa: ipa.trim() || undefined,
       en: en.trim(),
@@ -44,6 +49,7 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
     });
     setLu('');
     setArticle('');
+    setGender('');
     setIpa('');
     setEn('');
     setExampleLu('');
@@ -85,6 +91,20 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
                 placeholder="e.g. Buch, schaffen..."
                 className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
               />
+              {/* One-click Luxembourgish accents */}
+              <div className="mt-1.5 flex items-center gap-1">
+                <span className="mr-0.5 text-[10px] text-[var(--ink-muted)]">Insert:</span>
+                {ACCENTS.map((ch) => (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => setLu((prev) => prev + ch)}
+                    className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs font-medium text-[var(--ink-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  >
+                    {ch}
+                  </button>
+                ))}
+              </div>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
@@ -114,8 +134,9 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
-                IPA / pronunciation
+              <label className="mb-1 flex items-center gap-1 text-xs font-medium text-[var(--ink-secondary)]">
+                Pronunciation
+                <AbbrHint term="ipa" />
               </label>
               <input
                 value={ipa}
@@ -142,26 +163,53 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
-              Part of speech
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {(['noun', 'verb', 'phrase', 'adj', 'other'] as const).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setPos(p)}
-                  className={`rounded-full border px-2.5 py-0.5 text-xs ${
-                    pos === p
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-medium text-[var(--accent)]'
-                      : 'border-[var(--border)] text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)]'
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
+                Part of speech
+              </label>
+              <div className="flex flex-wrap gap-1">
+                {(['noun', 'verb', 'phrase', 'adj', 'other'] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPos(p)}
+                    className={`rounded-full border px-2.5 py-0.5 text-xs ${
+                      pos === p
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-medium text-[var(--accent)]'
+                        : 'border-[var(--border)] text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)]'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            {pos === 'noun' && (
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-xs font-medium text-[var(--ink-secondary)]">
+                  Gender
+                </label>
+                <div className="flex items-center gap-1">
+                  {(['m', 'f', 'n', 'pl'] as const).map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => setGender((prev) => (prev === g ? '' : g))}
+                      className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase ${
+                        gender === g
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                          : 'border-[var(--border)] text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)]'
+                      }`}
+                    >
+                      {g}
+                    </button>
+                  ))}
+                  <AbbrHint term="m" label="?" showIcon={false} />
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-2">

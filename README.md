@@ -1,15 +1,15 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.0.1)
+# Luxem A1 — Personal Study Companion (PATCH 1.0.2)
 
-A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** + **`Source Sans 3`**.
+A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.0.1
+## What’s New in PATCH 1.0.2
 
-- **English-first UI & study content:** All chapter summaries, vocabulary meanings, IPA pronunciation hints, grammar notes, `Orthografie 2020`, and the textbook Instruction Decoder are now in English.
-- **Custom transparent logo & icons:** Added transparent `public/logo.png`, `public/favicon.png`, and `public/apple-touch-icon.png` wired across the app header and browser tab.
-- **Multi-file audio playlist:** Select multiple MP3/WAV/M4A files at once (naturally sorted so `Audio 2` precedes `Audio 10`), with Previous/Next track controls, track dropdown, playback speed (`0.75x–1.25x`), `±5s`, A-B Loop, and error handling.
-- **Hardened local PDF viewer:** Proper `pdfjs-dist` document/render cleanup, `.pdf` filename extension fallback on drag-and-drop, **Fit width** button, and clearer password/corruption errors.
-- **Fixed split-pane resizer:** Dragging the divider between the PDF pane and companion panel now smoothly resizes both panes proportionally.
-- **Code splitting:** `ChapterWorkspace` is lazy-loaded so `pdfjs-dist` no longer inflates the initial bundle.
+- **Clean wordmark header:** Removed the inline header logo image so the `Luxem` wordmark stands cleanly on its own (browser tab favicon kept).
+- **`Jost` typography:** Switched all body/UI content to **Jost** (by Owen Earl) for crisp readability.
+- **Dictionary-style AI speaker button:** Added a speaker icon on vocabulary words, commands, and example sentences using Luxembourgish TTS (`tl=lb` via Google Translate / Web Speech API when available) with a safe fallback link and **LOD.lu** official dictionary links.
+- **`?` Abbreviation tooltips (`AbbrHint`):** Hover or click small `?` hints on `M / F / N / PL`, `IPA`, `K1–K6`, `WK1–WK2`, and `V2` to see instant explanations.
+- **Interactive Tutorial Modal:** A 5-step onboarding guide auto-opens on first visit and can be reopened anytime from the top **Guide** button.
+- **Extra study conveniences:** One-click Luxembourgish accent buttons (`ë`, `é`, `ä`, `’`) in Add Word, Notes, and Scratchpad; copy buttons on words; **Shuffle** and **Again only** filters in Flashcards.
 
 ## Run locally
 
@@ -24,4 +24,4 @@ npm run dev
 npm run build
 ```
 
-> **Copyright note:** This repository does not store INLL textbook PDFs or audio files (excluded via `.gitignore`). Load your own local copies directly in the browser or open [sdl.inll.lu](https://sdl.inll.lu/).
+> **Copyright & Local PDF note:** This app does not download or host INLL textbook PDFs or audio files (excluded via `.gitignore`). Load your own local copies directly inside the browser, or click the `sdl.inll.lu` links for official chapter audio and answer keys.

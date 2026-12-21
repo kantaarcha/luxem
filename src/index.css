@@ -3,8 +3,8 @@
 :root {
   /* Fonts */
   --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
-  --font-latin: 'Source Sans 3', system-ui, -apple-system, sans-serif;
-  --font-thai: 'IBM Plex Sans Thai', 'Source Sans 3', sans-serif;
+  --font-latin: 'Jost', system-ui, -apple-system, sans-serif;
+  --font-thai: 'Jost', system-ui, sans-serif;
 
   /* Warm Academic / Workspace Light Theme */
   --bg-chrome: #F3F1EC;       /* Office outer frame (like Gmail sidebar/header) */

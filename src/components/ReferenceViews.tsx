@@ -3,6 +3,8 @@ import { ExternalLink } from 'lucide-react';
 import { INSTRUCTION_CATEGORIES, INSTRUCTIONS } from '../data/a1/instructions';
 import { ORTHOGRAFIE_2020 } from '../data/a1/grammar';
 import { SDL_LINKS } from '../data/a1/chapters';
+import { SpeakButton } from './SpeakButton';
+import { AbbrHint } from './AbbrHint';
 
 export const InstructionsView: React.FC = () => {
   const [cat, setCat] = useState<string>('all');
@@ -20,8 +22,11 @@ export const InstructionsView: React.FC = () => {
           <h1 className="font-display mt-1 text-3xl font-semibold text-[var(--ink-primary)]">
             Textbook Exercise Commands
           </h1>
-          <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
-            Common Luxembourgish instructions from <em>Schwätzt Dir Lëtzebuergesch? A1</em> decoded into plain English.
+          <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm text-[var(--ink-secondary)]">
+            <span>
+              Common Luxembourgish instructions from <em>Schwätzt Dir Lëtzebuergesch? A1</em> decoded into plain English.
+            </span>
+            <AbbrHint term="ipa" label="IPA" />
           </p>
         </div>
 
@@ -47,10 +52,13 @@ export const InstructionsView: React.FC = () => {
               key={item.lu}
               className="rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-4"
             >
-              <div className="flex items-baseline justify-between gap-2">
-                <h2 className="font-display text-lg font-semibold text-[var(--ink-primary)]">
-                  {item.lu}
-                </h2>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <h2 className="font-display text-lg font-semibold text-[var(--ink-primary)]">
+                    {item.lu}
+                  </h2>
+                  <SpeakButton text={item.lu} />
+                </div>
                 {item.ipa && (
                   <span className="text-xs text-[var(--ink-muted)]">
                     {item.ipa}
@@ -60,12 +68,15 @@ export const InstructionsView: React.FC = () => {
               <p className="mt-1 text-sm font-semibold text-[var(--accent)]">
                 {item.en}
               </p>
-              <p className="mt-2 border-l-2 border-[var(--border-strong)] pl-3 text-xs text-[var(--ink-muted)]">
-                <span className="font-medium text-[var(--ink-secondary)]">
-                  {item.exampleLu}
-                </span>
-                <span className="block">{item.exampleEn}</span>
-              </p>
+              <div className="mt-2 flex items-start justify-between gap-2 border-l-2 border-[var(--border-strong)] pl-3 text-xs text-[var(--ink-muted)]">
+                <div>
+                  <span className="font-medium text-[var(--ink-secondary)]">
+                    {item.exampleLu}
+                  </span>
+                  <span className="block">{item.exampleEn}</span>
+                </div>
+                <SpeakButton text={item.exampleLu} />
+              </div>
             </div>
           ))}
         </div>
@@ -117,11 +128,14 @@ export const OrthografieView: React.FC = () => {
                 {section.items.map((it) => (
                   <div
                     key={it.token}
-                    className="flex flex-col gap-1 px-4 py-2.5 sm:flex-row sm:items-baseline sm:gap-4"
+                    className="flex flex-col gap-1 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-4"
                   >
-                    <span className="font-display w-36 shrink-0 text-base font-semibold text-[var(--accent)]">
-                      {it.token}
-                    </span>
+                    <div className="flex w-44 shrink-0 items-center gap-1.5">
+                      <span className="font-display text-base font-semibold text-[var(--accent)]">
+                        {it.token}
+                      </span>
+                      {it.token.length > 1 && <SpeakButton text={it.token} />}
+                    </div>
                     <span className="text-sm text-[var(--ink-secondary)]">
                       {it.desc}
                     </span>

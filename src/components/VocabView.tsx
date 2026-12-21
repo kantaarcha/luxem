@@ -8,9 +8,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Search,
+  Shuffle,
+  ExternalLink,
 } from 'lucide-react';
 import { CHAPTERS } from '../data/a1/chapters';
 import type { FlashcardRating, VocabItem } from '../types';
+import { getLodUrl } from '../utils/tts';
+import { SpeakButton } from './SpeakButton';
+import { AbbrHint } from './AbbrHint';
 
 interface VocabViewProps {
   allVocab: VocabItem[];
@@ -29,21 +34,34 @@ export const VocabView: React.FC<VocabViewProps> = ({
 }) => {
   const [mode, setMode] = useState<'table' | 'flashcard'>('table');
   const [chapterFilter, setChapterFilter] = useState<string>('all');
+  const [againOnly, setAgainOnly] = useState(false);
   const [query, setQuery] = useState('');
   const [cardIndex, setCardIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [shuffleSeed, setShuffleSeed] = useState(0);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return allVocab.filter((v) => {
+    const list = allVocab.filter((v) => {
       if (chapterFilter !== 'all' && v.chapterId !== chapterFilter) return false;
+      if (againOnly && ratings[v.id]?.rating !== 'again') return false;
       if (!q) return true;
       return (
         v.lu.toLowerCase().includes(q) ||
         v.en.toLowerCase().includes(q)
       );
     });
-  }, [allVocab, chapterFilter, query]);
+    if (shuffleSeed === 0) return list;
+    // Deterministic Fisher-Yates shuffle per seed
+    const arr = [...list];
+    let s = shuffleSeed;
+    for (let i = arr.length - 1; i > 0; i--) {
+      s = (s * 1664525 + 1013904223) % 4294967296;
+      const j = s % (i + 1);
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }, [allVocab, chapterFilter, againOnly, ratings, query, shuffleSeed]);
 
   const safeIndex = filtered.length > 0 ? cardIndex % filtered.length : 0;
   const activeCard = filtered[safeIndex];
@@ -88,7 +106,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
               Vocabulary & Flashcards
             </h1>
             <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-              Core A1 vocabulary with English meanings, IPA hints, and your custom word list.
+              Core A1 vocabulary with English meanings, dictionary audio, and your custom word list.
             </p>
           </div>
 
@@ -160,6 +178,35 @@ export const VocabView: React.FC<VocabViewProps> = ({
               </option>
             ))}
           </select>
+
+          <button
+            onClick={() => {
+              setAgainOnly((a) => !a);
+              setCardIndex(0);
+            }}
+            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+              againOnly
+                ? 'border-[var(--danger)]/40 bg-[var(--danger-soft)] text-[var(--danger)]'
+                : 'border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+            }`}
+          >
+            Again only
+          </button>
+
+          {mode === 'flashcard' && (
+            <button
+              onClick={() => {
+                setShuffleSeed(Date.now());
+                setCardIndex(0);
+                setFlipped(false);
+              }}
+              className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+              title="Shuffle deck"
+            >
+              <Shuffle className="h-3.5 w-3.5" />
+              Shuffle
+            </button>
+          )}
         </div>
 
         {mode === 'table' ? (
@@ -168,23 +215,28 @@ export const VocabView: React.FC<VocabViewProps> = ({
               <thead>
                 <tr className="border-b border-[var(--border)] bg-[var(--bg-canvas)] text-xs font-medium text-[var(--ink-muted)]">
                   <th className="px-4 py-2.5">Word</th>
-                  <th className="px-4 py-2.5">IPA</th>
+                  <th className="px-4 py-2.5">
+                    <span className="inline-flex items-center gap-1">
+                      IPA <AbbrHint term="ipa" label="?" showIcon={false} />
+                    </span>
+                  </th>
                   <th className="px-4 py-2.5">Meaning (English)</th>
                   <th className="px-4 py-2.5">Ch.</th>
                   <th className="px-4 py-2.5">Status</th>
-                  <th className="w-10 px-4 py-2.5"></th>
+                  <th className="w-20 px-4 py-2.5"></th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((v) => {
                   const ch = CHAPTERS.find((c) => c.id === v.chapterId);
+                  const spoken = v.article ? `${v.article} ${v.lu}` : v.lu;
                   return (
                     <tr
                       key={v.id}
                       className="border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--bg-subtle)]/60"
                     >
                       <td className="px-4 py-3">
-                        <div className="flex items-baseline gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1">
                           {v.article && (
                             <span className="text-xs font-medium text-[var(--accent)]">
                               {v.article}
@@ -193,6 +245,13 @@ export const VocabView: React.FC<VocabViewProps> = ({
                           <span className="font-display font-semibold text-[var(--ink-primary)]">
                             {v.lu}
                           </span>
+                          {v.gender && (
+                            <AbbrHint
+                              term={v.gender}
+                              className="rounded bg-[var(--bg-subtle)]"
+                            />
+                          )}
+                          <SpeakButton text={spoken} />
                           {v.isCustom && (
                             <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]">
                               Custom
@@ -213,15 +272,26 @@ export const VocabView: React.FC<VocabViewProps> = ({
                         {ratingLabel(ratings[v.id]?.rating)}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        {v.isCustom && (
-                          <button
-                            onClick={() => onDeleteCustom(v.id)}
-                            className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
-                            title="Delete word"
+                        <div className="inline-flex items-center gap-1">
+                          <a
+                            href={getLodUrl(v.lu)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                            title="Open in LOD.lu dictionary"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
+                            LOD
+                          </a>
+                          {v.isCustom && (
+                            <button
+                              onClick={() => onDeleteCustom(v.id)}
+                              className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                              title="Delete word"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -241,25 +311,45 @@ export const VocabView: React.FC<VocabViewProps> = ({
                   <span>Space: flip · ←/→: navigate</span>
                 </div>
 
-                <button
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setFlipped((f) => !f)}
-                  className="flex min-h-[260px] w-full flex-col items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-8 text-center shadow-xs transition hover:border-[var(--accent)]/40"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') setFlipped((f) => !f);
+                  }}
+                  className="flex min-h-[260px] w-full cursor-pointer flex-col items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-8 text-center shadow-xs transition hover:border-[var(--accent)]/40"
                 >
                   {!flipped ? (
                     <>
-                      {activeCard.article && (
-                        <span className="text-sm font-medium text-[var(--accent)]">
-                          {activeCard.article}
-                        </span>
-                      )}
+                      <div className="flex items-center gap-1.5">
+                        {activeCard.article && (
+                          <span className="text-sm font-medium text-[var(--accent)]">
+                            {activeCard.article}
+                          </span>
+                        )}
+                        {activeCard.gender && (
+                          <AbbrHint
+                            term={activeCard.gender}
+                            className="rounded bg-[var(--bg-subtle)]"
+                          />
+                        )}
+                      </div>
                       <h2 className="font-display mt-1 text-4xl font-semibold text-[var(--ink-primary)]">
                         {activeCard.lu}
                       </h2>
-                      {activeCard.ipa && (
-                        <p className="mt-3 text-xs text-[var(--ink-muted)]">
-                          {activeCard.ipa}
-                        </p>
-                      )}
+                      <div className="mt-3 flex items-center gap-2">
+                        <SpeakButton
+                          text={activeCard.article ? `${activeCard.article} ${activeCard.lu}` : activeCard.lu}
+                          label="Listen"
+                          size="md"
+                        />
+                        {activeCard.ipa && (
+                          <span className="text-xs text-[var(--ink-muted)]">
+                            {activeCard.ipa}
+                          </span>
+                        )}
+                      </div>
                       <span className="mt-6 flex items-center gap-1 text-xs text-[var(--ink-muted)]">
                         <RotateCw className="h-3 w-3" />
                         Click to reveal meaning
@@ -275,20 +365,33 @@ export const VocabView: React.FC<VocabViewProps> = ({
                         {activeCard.en}
                       </h2>
                       {activeCard.exampleLu && (
-                        <div className="mt-5 rounded-xl bg-[var(--bg-canvas)] px-4 py-2.5 text-xs">
-                          <p className="font-medium text-[var(--ink-primary)]">
-                            {activeCard.exampleLu}
-                          </p>
-                          {activeCard.exampleEn && (
-                            <p className="mt-0.5 text-[var(--ink-secondary)]">
-                              {activeCard.exampleEn}
+                        <div className="mt-5 flex items-center gap-2 rounded-xl bg-[var(--bg-canvas)] px-4 py-2.5 text-xs">
+                          <div className="text-left">
+                            <p className="font-medium text-[var(--ink-primary)]">
+                              {activeCard.exampleLu}
                             </p>
-                          )}
+                            {activeCard.exampleEn && (
+                              <p className="mt-0.5 text-[var(--ink-secondary)]">
+                                {activeCard.exampleEn}
+                              </p>
+                            )}
+                          </div>
+                          <SpeakButton text={activeCard.exampleLu} />
                         </div>
                       )}
+                      <a
+                        href={getLodUrl(activeCard.lu)}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--accent)]"
+                      >
+                        Check native audio on LOD.lu
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
                     </>
                   )}
-                </button>
+                </div>
 
                 <div className="flex items-center justify-between gap-2">
                   <button
