@@ -31,6 +31,7 @@ import {
   loadStudyState,
   saveStudyState,
 } from './utils/storage';
+import { playSelect, playToggle } from './utils/sfx';
 import { HomeOverview } from './components/HomeOverview';
 import { VocabView } from './components/VocabView';
 import { InstructionsView, OrthografieView } from './components/ReferenceViews';
@@ -141,12 +142,14 @@ export default function App() {
   }, [searchQuery, allVocab]);
 
   const openChapter = (chapterId: string) => {
+    playSelect();
     setActiveChapterId(chapterId);
     setSection('chapter');
     setState((prev) => ({ ...prev, lastChapterId: chapterId }));
   };
 
   const toggleChapterComplete = (chapterId: string) => {
+    playToggle();
     setState((prev) => {
       const current = getChapterProgress(prev, chapterId);
       return {
@@ -222,6 +225,7 @@ export default function App() {
   };
 
   const cycleTheme = () => {
+    playToggle();
     const order: ThemeMode[] = ['light', 'sepia', 'dark'];
     const next = order[(order.indexOf(state.theme) + 1) % order.length];
     setState((prev) => ({ ...prev, theme: next }));
@@ -273,7 +277,7 @@ export default function App() {
               A1
             </span>
             <span className="hidden text-[10px] font-medium text-[var(--ink-muted)] sm:inline">
-              v1.0.65
+              v1.0.7
             </span>
           </button>
         </div>

@@ -14,6 +14,7 @@ import {
 import { CHAPTERS } from '../data/a1/chapters';
 import type { FlashcardRating, VocabItem } from '../types';
 import { getLodUrl } from '../utils/tts';
+import { playFlip, playRate, playSelect } from '../utils/sfx';
 import { SpeakButton } from './SpeakButton';
 import { AbbrHint } from './AbbrHint';
 
@@ -73,11 +74,14 @@ export const VocabView: React.FC<VocabViewProps> = ({
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
       if (e.code === 'Space') {
         e.preventDefault();
+        playFlip();
         setFlipped((f) => !f);
       } else if (e.key === 'ArrowRight') {
+        playSelect();
         setFlipped(false);
         setCardIndex((i) => i + 1);
       } else if (e.key === 'ArrowLeft') {
+        playSelect();
         setFlipped(false);
         setCardIndex((i) => Math.max(0, i - 1));
       }
@@ -113,7 +117,10 @@ export const VocabView: React.FC<VocabViewProps> = ({
           <div className="flex items-center gap-2">
             <div className="flex rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5">
               <button
-                onClick={() => setMode('table')}
+                onClick={() => {
+                  playSelect();
+                  setMode('table');
+                }}
                 className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
                   mode === 'table'
                     ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs'
@@ -125,6 +132,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
               </button>
               <button
                 onClick={() => {
+                  playSelect();
                   setMode('flashcard');
                   setFlipped(false);
                 }}
@@ -314,9 +322,15 @@ export const VocabView: React.FC<VocabViewProps> = ({
                 <div
                   role="button"
                   tabIndex={0}
-                  onClick={() => setFlipped((f) => !f)}
+                  onClick={() => {
+                    playFlip();
+                    setFlipped((f) => !f);
+                  }}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') setFlipped((f) => !f);
+                    if (e.key === 'Enter') {
+                      playFlip();
+                      setFlipped((f) => !f);
+                    }
                   }}
                   className="flex min-h-[260px] w-full cursor-pointer flex-col items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-8 text-center shadow-xs transition hover:border-[var(--accent)]/40"
                 >
@@ -396,6 +410,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <button
                     onClick={() => {
+                      playSelect();
                       setFlipped(false);
                       setCardIndex((i) => (i - 1 + filtered.length) % filtered.length);
                     }}
@@ -407,6 +422,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => {
+                        playRate('again');
                         onRate(activeCard.id, 'again');
                         setFlipped(false);
                         setCardIndex((i) => i + 1);
@@ -417,6 +433,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
                     </button>
                     <button
                       onClick={() => {
+                        playRate('good');
                         onRate(activeCard.id, 'good');
                         setFlipped(false);
                         setCardIndex((i) => i + 1);
@@ -427,6 +444,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
                     </button>
                     <button
                       onClick={() => {
+                        playRate('easy');
                         onRate(activeCard.id, 'easy');
                         setFlipped(false);
                         setCardIndex((i) => i + 1);
@@ -439,6 +457,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
 
                   <button
                     onClick={() => {
+                      playSelect();
                       setFlipped(false);
                       setCardIndex((i) => i + 1);
                     }}

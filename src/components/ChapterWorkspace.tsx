@@ -15,6 +15,7 @@ import {
 import type { Chapter, ChapterProgress, VocabItem } from '../types';
 import { GRAMMAR_POINTS } from '../data/a1/grammar';
 import { getLodUrl } from '../utils/tts';
+import { playSelect, playToggle } from '../utils/sfx';
 import { PdfPane } from './PdfPane';
 import { AudioBar } from './AudioBar';
 import { SpeakButton } from './SpeakButton';
@@ -136,7 +137,10 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
           </button>
 
           <button
-            onClick={onToggleComplete}
+            onClick={() => {
+              playToggle();
+              onToggleComplete();
+            }}
             className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
               progress.completed
                 ? 'border-[var(--success)]/30 bg-[var(--success-soft)] text-[var(--success)]'
@@ -152,7 +156,10 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
           </button>
 
           <button
-            onClick={() => setShowCompanion((s) => !s)}
+            onClick={() => {
+              playSelect();
+              setShowCompanion((s) => !s);
+            }}
             className="rounded-md p-1.5 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
             title={showCompanion ? 'Hide companion panel' : 'Show companion panel'}
           >
@@ -208,7 +215,10 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
               ).map((t) => (
                 <button
                   key={t.id}
-                  onClick={() => setTab(t.id)}
+                  onClick={() => {
+                    playSelect();
+                    setTab(t.id);
+                  }}
                   className={`relative px-3 py-2.5 text-xs font-medium transition ${
                     tab === t.id
                       ? 'text-[var(--accent)]'
