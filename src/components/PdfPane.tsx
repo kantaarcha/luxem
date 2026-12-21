@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
@@ -10,9 +10,12 @@ import {
   FileText,
   X,
   Maximize2,
+  Scan,
 } from 'lucide-react';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
+type FitMode = 'page' | 'width' | 'manual';
 
 interface PdfPaneProps {
   chapterTitle: string;
@@ -46,10 +49,34 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
   const [numPages, setNumPages] = useState<number>(0);
   const [page, setPage] = useState<number>(initialPage || 1);
   const [pageInput, setPageInput] = useState<string>(String(initialPage || 1));
-  const [scale, setScale] = useState<number>(1.2);
+  const [scale, setScale] = useState<number>(1);
+  const [fitMode, setFitMode] = useState<FitMode>('page');
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
+
+  // Calculate scale so the entire page (or full width) fits cleanly inside the pane
+  const computeFitScale = useCallback(
+    async (doc: pdfjsLib.PDFDocumentProxy, pageNum: number, mode: FitMode) => {
+      const container = containerRef.current;
+      if (!container || mode === 'manual') return;
+      const pdfPage = await doc.getPage(pageNum);
+      const base = pdfPage.getViewport({ scale: 1 });
+      const padX = 28;
+      const padY = 28;
+      const availW = Math.max(180, container.clientWidth - padX);
+      const availH = Math.max(220, container.clientHeight - padY);
+
+      const widthScale = availW / base.width;
+      const heightScale = availH / base.height;
+
+      const raw =
+        mode === 'page' ? Math.min(widthScale, heightScale) : widthScale;
+      const clamped = Math.min(2.4, Math.max(0.35, +raw.toFixed(3)));
+      setScale(clamped);
+    },
+    []
+  );
 
   // Load PDF document when file changes & destroy previous instance cleanly
   useEffect(() => {
@@ -74,6 +101,7 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setFitMode('page');
 
     pdfFile
       .arrayBuffer()
@@ -122,6 +150,21 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
       setPageInput(String(clamped));
     }
   }, [initialPage, pdfDoc]);
+
+  // Auto-fit when doc, page, fitMode, or container size changes
+  useEffect(() => {
+    if (!pdfDoc || fitMode === 'manual') return;
+    computeFitScale(pdfDoc, page, fitMode).catch(() => {});
+
+    const container = containerRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+
+    const ro = new ResizeObserver(() => {
+      computeFitScale(pdfDoc, page, fitMode).catch(() => {});
+    });
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [pdfDoc, page, fitMode, computeFitScale]);
 
   // Render current page onto canvas
   useEffect(() => {
@@ -177,16 +220,6 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
     setPage(clamped);
     setPageInput(String(clamped));
     onPageChange(clamped);
-  };
-
-  const fitWidth = () => {
-    if (!pdfDoc || !containerRef.current) return;
-    const available = Math.max(240, containerRef.current.clientWidth - 40);
-    pdfDoc.getPage(page).then((pdfPage) => {
-      const base = pdfPage.getViewport({ scale: 1 });
-      const nextScale = Math.min(2.4, Math.max(0.5, +(available / base.width).toFixed(2)));
-      setScale(nextScale);
-    });
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -275,7 +308,10 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
             <div className="mx-1 h-4 w-px bg-[var(--border)]" />
 
             <button
-              onClick={() => setScale((s) => Math.max(0.5, +(s - 0.15).toFixed(2)))}
+              onClick={() => {
+                setFitMode('manual');
+                setScale((s) => Math.max(0.35, +(s - 0.15).toFixed(2)));
+              }}
               className="rounded-md p-1 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
               title="Zoom out"
             >
@@ -285,15 +321,34 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
               {Math.round(scale * 100)}%
             </span>
             <button
-              onClick={() => setScale((s) => Math.min(2.4, +(s + 0.15).toFixed(2)))}
+              onClick={() => {
+                setFitMode('manual');
+                setScale((s) => Math.min(2.4, +(s + 0.15).toFixed(2)));
+              }}
               className="rounded-md p-1 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
               title="Zoom in"
             >
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
+
             <button
-              onClick={fitWidth}
-              className="rounded-md p-1 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+              onClick={() => setFitMode('page')}
+              className={`rounded-md p-1 transition ${
+                fitMode === 'page'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+              }`}
+              title="Fit full page (A4)"
+            >
+              <Scan className="h-3.5 w-3.5" />
+            </button>
+            <button
+              onClick={() => setFitMode('width')}
+              className={`rounded-md p-1 transition ${
+                fitMode === 'width'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+              }`}
               title="Fit to pane width"
             >
               <Maximize2 className="h-3.5 w-3.5" />
@@ -329,8 +384,8 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
       {/* Viewer body */}
       <div
         ref={containerRef}
-        className={`relative flex-1 overflow-auto p-4 ${
-          isDragging ? 'ring-2 ring-inset ring-[var(--accent)] bg-[var(--accent-soft)]/40' : ''
+        className={`relative flex-1 overflow-auto p-3 ${
+          isDragging ? 'bg-[var(--accent-soft)]/40 ring-2 ring-inset ring-[var(--accent)]' : ''
         }`}
       >
         {!pdfFile ? (
@@ -352,7 +407,7 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
               <FileUp className="h-4 w-4" />
               Choose PDF file
             </button>
-            <p className="mt-4 text-xs text-[var(--ink-muted)] tabular-nums">
+            <p className="mt-4 text-xs tabular-nums text-[var(--ink-muted)]">
               Last saved page for {chapterTitle}: Page {initialPage || 1}
             </p>
           </div>
@@ -371,8 +426,8 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
             </button>
           </div>
         ) : (
-          <div className="flex justify-center">
-            <div className="overflow-hidden rounded-lg border border-[var(--border)] bg-white shadow-sm">
+          <div className="flex min-h-full w-full items-center justify-center">
+            <div className="mx-auto w-fit overflow-hidden rounded-lg border border-[var(--border)] bg-white shadow-sm">
               <canvas ref={canvasRef} className="block" />
             </div>
           </div>

@@ -1,8 +1,14 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.0.47)
+# Luxem A1 — Personal Study Companion (PATCH 1.0.5)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.0.47
+## What’s New in PATCH 1.0.5
+
+- **Default A4 Fit-Page PDF view:** PDFs now open automatically in **Fit full page (A4)** mode using a live `ResizeObserver`, so the entire page width and height are visible with zero cropping on load, resize, or divider drag.
+- **Wider default PDF desk (`65% / 35%`):** Adjusted the default split ratio in `ChapterWorkspace` (giving the PDF more breathing room and shrinking the right companion panel slightly while remaining freely resizable).
+- **Quick view toggles:** Added **Fit full page (`Scan`)** alongside **Fit width (`Maximize2`)** in the PDF toolbar; manual Zoom In/Out keeps your custom scale.
+
+## Previous Highlights (PATCH 1.0.47)
 
 - **Removed Web Speech API & Google Translate TTS completely:** Zero English voice fallback anywhere in the app. If a recording isn't available from `LOD.lu`, playback stays silent and shows direct links instead.
 - **Multi-word & `/` sequential LOD.lu lookup:** Entries with `/` (e.g., `jo / neen`, `Bus / Tram / Zuch`) or 2–3 words are split and played sequentially from `LOD.lu` with live `1/3` progress indicators and per-word `LOD:` fallback links.
