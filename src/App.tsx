@@ -20,6 +20,7 @@ import {
   X,
   GraduationCap,
   Link2,
+  Languages,
 } from 'lucide-react';
 import { CHAPTERS, SDL_LINKS } from './data/a1/chapters';
 import { BUILTIN_VOCAB, COMMAND_VOCAB } from './data/a1/vocab';
@@ -35,6 +36,7 @@ import {
 import { playSelect, playToggle } from './utils/sfx';
 import { HomeOverview } from './components/HomeOverview';
 import { VocabView } from './components/VocabView';
+import { TranslatorView } from './components/TranslatorView';
 import { InstructionsView, OrthografieView } from './components/ReferenceViews';
 import { LinksView } from './components/LinksView';
 import { InstructionDrawer } from './components/InstructionDrawer';
@@ -279,7 +281,7 @@ export default function App() {
               A1
             </span>
             <span className="hidden text-[10px] font-medium text-[var(--ink-muted)] sm:inline">
-              v1.1.1
+              v1.1.2
             </span>
           </button>
         </div>
@@ -492,7 +494,25 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => setSection('instructions')}
+                onClick={() => {
+                  playSelect();
+                  setSection('translator');
+                }}
+                className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
+                  section === 'translator'
+                    ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
+                    : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+                }`}
+              >
+                <Languages className="h-4 w-4 shrink-0" />
+                Translator
+              </button>
+
+              <button
+                onClick={() => {
+                  playSelect();
+                  setSection('instructions');
+                }}
                 className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
                   section === 'instructions'
                     ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
@@ -643,6 +663,7 @@ export default function App() {
             />
           )}
 
+          {section === 'translator' && <TranslatorView allVocab={allVocab} />}
           {section === 'instructions' && <InstructionsView />}
           {section === 'orthografie' && <OrthografieView />}
           {section === 'links' && <LinksView />}

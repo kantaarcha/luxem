@@ -1,8 +1,13 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.1.1)
+# Luxem A1 — Personal Study Companion (PATCH 1.1.2)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.1.1
+## What’s New in PATCH 1.1.2
+
+- **New `Translator` tab (`TranslatorView.tsx` + `src/utils/lodTranslate.ts`):** Bidirectional **Luxembourgish → English** and **English → Luxembourgish** dictionary lookup powered strictly by **`LOD.lu`** (`/api/en/search`, `/api/en/translations`, `/api/en/entry/{id}`), curated everyday idioms (`Wéi geet et?`, `Keng Ursaach`, `Et ass mer egal`, `Ech hunn Honger / Duuscht`, etc.), and your full A1 vocabulary + `CMD` index — **zero Google Translate**.
+- **Rich result cards:** Native `LOD.lu` speaker button, IPA, gender `?` tooltip, idiom notes, Copy button, direct `LOD.lu` article link (`/artikel/{ID}?lemma=...`), accent buttons (`ë é ä ’`), quick examples, and recent lookup chips.
+
+## Previous Highlights (PATCH 1.1.1)
 
 - **Fixed single-letter word audio (`a`, `e`, `d`):** Removed the `length >= 2` filter inside `generateLemmaCandidates` that previously skipped 1-letter Luxembourgish words like **`a`** (*and*, e.g. in `Lauschtert a schwätzt no`). Now maps short Eifeler-Regel forms (`a` → `an`/`a`, `e` → `een`/`en`/`e`), raises the load timeout to `4.5s`, and stops permanently caching transient failures.
 - **Commands added to Vocab & Practice:** All textbook commands (`INSTRUCTIONS`) are now included as `CMD` items inside **Vocab & Practice** (searchable in Table, popup card, **Flashcards**, and **Typing** modes with a dedicated **`CMD`** filter pill).

@@ -4,6 +4,7 @@ export type NavSection =
   | 'overview'
   | 'chapter'
   | 'vocab'
+  | 'translator'
   | 'instructions'
   | 'orthografie'
   | 'links';
