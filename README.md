@@ -1,8 +1,13 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.0.8)
+# Luxem A1 — Personal Study Companion (PATCH 1.0.9)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.0.8
+## What’s New in PATCH 1.0.9
+
+- **Duplicate word detection in Add Word:** Typing a word that already exists (ignoring case, articles like `de/den/d’`, or `/` variants) shows a clear warning with its chapter and meaning and prevents adding duplicates.
+- **Upgraded `LOD.lu` Auto-fill (IPA & English meaning):** Expanded `LOD.lu` Public API parsing (`ipa`, `phonetic`, `translations.en`, `meanings`, `senses`, `examples`), added a curated built-in A1 LOD-aligned reference dictionary (`Buch`, `léieren`, `frou`, days of the week, numbers, food, etc.), and refined the offline IPA estimator so learners can fill both IPA and English meaning even when unsure.
+
+## Previous Highlights (PATCH 1.0.8)
 
 - **Smart Auto-fill in Add Word (`src/utils/vocabAssist.ts`):** Type any Luxembourgish word and click **Auto-fill** to populate IPA, part of speech (`noun` / `verb` / `adj` / `phrase` / `number`), article, and gender — trying the official `LOD.lu` Public API first and falling back cleanly to offline Luxembourgish heuristics.
 - **Word Detail Popup Card (`VocabDetailModal.tsx`):** Click any vocabulary word in the **Table** or **Chapter Workspace** to focus on that single word with large `Playfair Display` typography, IPA, native `LOD.lu` audio, example sentence, Copy, `LOD.lu` link, quick mastery rating, and `← / →` navigation.

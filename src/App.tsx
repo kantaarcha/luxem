@@ -277,7 +277,7 @@ export default function App() {
               A1
             </span>
             <span className="hidden text-[10px] font-medium text-[var(--ink-muted)] sm:inline">
-              v1.0.8
+              v1.0.9
             </span>
           </button>
         </div>
@@ -708,6 +708,7 @@ export default function App() {
       <AddVocabModal
         open={addVocabOpen}
         defaultChapterId={activeChapter.id}
+        existingVocab={allVocab}
         onClose={() => setAddVocabOpen(false)}
         onAdd={addCustomVocab}
       />
