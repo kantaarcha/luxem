@@ -19,7 +19,6 @@ export const InstructionDrawer: React.FC<InstructionDrawerProps> = ({
     return INSTRUCTIONS.filter(
       (i) =>
         i.lu.toLowerCase().includes(q) ||
-        i.th.toLowerCase().includes(q) ||
         i.en.toLowerCase().includes(q)
     );
   }, [query]);
@@ -37,7 +36,7 @@ export const InstructionDrawer: React.FC<InstructionDrawerProps> = ({
           <div className="flex items-center gap-2">
             <BookOpen className="h-4 w-4 text-[var(--accent)]" />
             <h2 className="font-display text-base font-semibold text-[var(--ink-primary)]">
-              คำสั่งโจทย์ในหนังสือ
+              Instruction Decoder
             </h2>
           </div>
           <button
@@ -55,13 +54,13 @@ export const InstructionDrawer: React.FC<InstructionDrawerProps> = ({
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="ค้นหาคำสั่ง เช่น Lauschtert, เติมคำ..."
+              placeholder="Search e.g. Lauschtert, match, tick..."
               className="w-full bg-transparent text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
             />
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        <div className="flex-1 space-y-2 overflow-y-auto p-3">
           {filtered.map((item) => (
             <div
               key={item.lu}
@@ -71,15 +70,17 @@ export const InstructionDrawer: React.FC<InstructionDrawerProps> = ({
                 <span className="font-display text-sm font-semibold text-[var(--ink-primary)]">
                   {item.lu}
                 </span>
-                <span className="text-[11px] text-[var(--ink-muted)]">
-                  {item.pronunciationTh}
-                </span>
+                {item.ipa && (
+                  <span className="text-[11px] text-[var(--ink-muted)]">
+                    {item.ipa}
+                  </span>
+                )}
               </div>
-              <p className="font-thai mt-1 text-sm font-medium text-[var(--accent)]">
-                {item.th}
+              <p className="mt-1 text-sm font-medium text-[var(--accent)]">
+                {item.en}
               </p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                {item.exampleLu} — <span className="font-thai">{item.exampleTh}</span>
+                {item.exampleLu} — {item.exampleEn}
               </p>
             </div>
           ))}

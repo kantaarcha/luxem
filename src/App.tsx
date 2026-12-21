@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Menu,
   Search,
@@ -31,11 +31,17 @@ import {
   saveStudyState,
 } from './utils/storage';
 import { HomeOverview } from './components/HomeOverview';
-import { ChapterWorkspace } from './components/ChapterWorkspace';
 import { VocabView } from './components/VocabView';
 import { InstructionsView, OrthografieView } from './components/ReferenceViews';
 import { InstructionDrawer } from './components/InstructionDrawer';
 import { AddVocabModal } from './components/AddVocabModal';
+
+// Lazy-load ChapterWorkspace so pdfjs-dist is code-split out of initial bundle
+const ChapterWorkspace = lazy(() =>
+  import('./components/ChapterWorkspace').then((m) => ({
+    default: m.ChapterWorkspace,
+  }))
+);
 
 export default function App() {
   const [state, setState] = useState<StudyState>(() => loadStudyState());
@@ -50,18 +56,16 @@ export default function App() {
   const [addVocabOpen, setAddVocabOpen] = useState(false);
   const [scratchpadOpen, setScratchpadOpen] = useState(false);
 
-  // Ephemeral local media files (never uploaded, never persisted in localStorage)
+  // Ephemeral local media files (never uploaded, never stored in localStorage)
   const [pdfFile, setPdfFile] = useState<File | null>(null);
-  const [audioFiles, setAudioFiles] = useState<Record<string, File | null>>({});
+  const [audioPlaylists, setAudioPlaylists] = useState<Record<string, File[]>>({});
 
   const backupInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Persist state changes
   useEffect(() => {
     saveStudyState(state);
   }, [state]);
 
-  // Apply theme to <html>
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', state.theme);
   }, [state.theme]);
@@ -74,6 +78,7 @@ export default function App() {
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
           target.isContentEditable)
       ) {
         return;
@@ -109,20 +114,19 @@ export default function App() {
     const chapters = CHAPTERS.filter(
       (c) =>
         c.titleLu.toLowerCase().includes(q) ||
-        c.titleTh.toLowerCase().includes(q) ||
-        c.summaryTh.toLowerCase().includes(q) ||
+        c.titleEn.toLowerCase().includes(q) ||
+        c.summaryEn.toLowerCase().includes(q) ||
         c.code.toLowerCase().includes(q)
     ).slice(0, 4);
     const vocab = allVocab
       .filter(
         (v) =>
           v.lu.toLowerCase().includes(q) ||
-          v.th.toLowerCase().includes(q) ||
-          (v.en ?? '').toLowerCase().includes(q)
+          v.en.toLowerCase().includes(q)
       )
       .slice(0, 5);
     const instructions = INSTRUCTIONS.filter(
-      (i) => i.lu.toLowerCase().includes(q) || i.th.toLowerCase().includes(q)
+      (i) => i.lu.toLowerCase().includes(q) || i.en.toLowerCase().includes(q)
     ).slice(0, 3);
     return { chapters, vocab, instructions };
   }, [searchQuery, allVocab]);
@@ -221,7 +225,7 @@ export default function App() {
       const imported = await importStudyBackup(file);
       setState(imported);
     } catch {
-      alert('ไม่สามารถนำเข้าไฟล์สำรองได้ กรุณาตรวจสอบไฟล์ JSON');
+      alert('Could not import backup file. Please choose a valid JSON export.');
     } finally {
       e.target.value = '';
     }
@@ -239,12 +243,12 @@ export default function App() {
 
       {/* Top App Bar (Google Workspace / Gmail style) */}
       <header className="flex h-14 shrink-0 items-center justify-between gap-3 px-3">
-        {/* Left: Menu + Brand */}
+        {/* Left: Menu + Custom Transparent Logo + Brand */}
         <div className="flex shrink-0 items-center gap-2">
           <button
             onClick={() => setSidebarOpen((o) => !o)}
             className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-            title="ซ่อน/แสดงแถบเมนู"
+            title="Toggle navigation"
           >
             <Menu className="h-5 w-5" />
           </button>
@@ -253,6 +257,17 @@ export default function App() {
             onClick={() => setSection('overview')}
             className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-left"
           >
+            <span
+              className={`flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg transition ${
+                state.theme === 'dark' ? 'bg-white/95 p-0.5 shadow-xs' : ''
+              }`}
+            >
+              <img
+                src="/logo.png"
+                alt="Luxem logo"
+                className="h-full w-full object-contain"
+              />
+            </span>
             <span className="font-display text-xl font-bold tracking-tight text-[var(--accent)]">
               Luxem
             </span>
@@ -260,13 +275,13 @@ export default function App() {
               A1
             </span>
             <span className="hidden text-[10px] font-medium text-[var(--ink-muted)] sm:inline">
-              v1.0
+              v1.0.1
             </span>
           </button>
         </div>
 
         {/* Center: Gmail-style Global Search */}
-        <div className="relative flex-1 max-w-xl">
+        <div className="relative max-w-xl flex-1">
           <div
             className={`flex items-center gap-2.5 rounded-full border px-4 py-2 transition ${
               searchFocused
@@ -280,7 +295,7 @@ export default function App() {
               onFocus={() => setSearchFocused(true)}
               onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="ค้นหาบทเรียน, คำศัพท์, หรือคำสั่งในหนังสือ..."
+              placeholder="Search chapters, vocabulary, or commands..."
               className="w-full bg-transparent text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
             />
             {searchQuery && (
@@ -298,15 +313,15 @@ export default function App() {
               {searchResults.chapters.length === 0 &&
               searchResults.vocab.length === 0 &&
               searchResults.instructions.length === 0 ? (
-                <p className="font-thai px-4 py-4 text-center text-xs text-[var(--ink-muted)]">
-                  ไม่พบผลลัพธ์สำหรับ “{searchQuery}”
+                <p className="px-4 py-4 text-center text-xs text-[var(--ink-muted)]">
+                  No results for “{searchQuery}”
                 </p>
               ) : (
-                <div className="max-h-80 overflow-y-auto p-2 space-y-2">
+                <div className="max-h-80 space-y-2 overflow-y-auto p-2">
                   {searchResults.chapters.length > 0 && (
                     <div>
                       <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                        บทเรียน
+                        Chapters
                       </p>
                       {searchResults.chapters.map((c) => (
                         <button
@@ -321,8 +336,8 @@ export default function App() {
                             {c.code}
                           </span>
                           <span className="font-display font-medium">{c.titleLu}</span>
-                          <span className="font-thai truncate text-xs text-[var(--ink-muted)]">
-                            {c.titleTh}
+                          <span className="truncate text-xs text-[var(--ink-muted)]">
+                            {c.titleEn}
                           </span>
                         </button>
                       ))}
@@ -331,7 +346,7 @@ export default function App() {
                   {searchResults.vocab.length > 0 && (
                     <div>
                       <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                        คำศัพท์
+                        Vocabulary
                       </p>
                       {searchResults.vocab.map((v) => (
                         <button
@@ -343,8 +358,8 @@ export default function App() {
                           className="flex w-full items-baseline justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-[var(--bg-subtle)]"
                         >
                           <span className="font-display font-semibold">{v.lu}</span>
-                          <span className="font-thai truncate text-xs text-[var(--ink-secondary)]">
-                            {v.th}
+                          <span className="truncate text-xs text-[var(--ink-secondary)]">
+                            {v.en}
                           </span>
                         </button>
                       ))}
@@ -353,7 +368,7 @@ export default function App() {
                   {searchResults.instructions.length > 0 && (
                     <div>
                       <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                        คำสั่งในหนังสือ
+                        Commands
                       </p>
                       {searchResults.instructions.map((i) => (
                         <button
@@ -365,8 +380,8 @@ export default function App() {
                           className="flex w-full items-baseline justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-[var(--bg-subtle)]"
                         >
                           <span className="font-display font-semibold">{i.lu}</span>
-                          <span className="font-thai text-xs text-[var(--ink-secondary)]">
-                            {i.th}
+                          <span className="text-xs text-[var(--ink-secondary)]">
+                            {i.en}
                           </span>
                         </button>
                       ))}
@@ -383,7 +398,7 @@ export default function App() {
           <button
             onClick={cycleTheme}
             className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-            title={`เปลี่ยนธีม (ปัจจุบัน: ${state.theme})`}
+            title={`Theme: ${state.theme} (click to switch)`}
           >
             {state.theme === 'dark' ? (
               <Moon className="h-4 w-4" />
@@ -397,7 +412,7 @@ export default function App() {
           <button
             onClick={() => exportStudyBackup(state)}
             className="hidden h-9 w-9 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] sm:flex"
-            title="สำรองข้อมูลโน้ตและคำศัพท์ (Export JSON)"
+            title="Export backup (JSON)"
           >
             <Download className="h-4 w-4" />
           </button>
@@ -405,7 +420,7 @@ export default function App() {
           <button
             onClick={() => backupInputRef.current?.click()}
             className="hidden h-9 w-9 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] sm:flex"
-            title="นำเข้าข้อมูลสำรอง (Import JSON)"
+            title="Import backup (JSON)"
           >
             <Upload className="h-4 w-4" />
           </button>
@@ -413,7 +428,7 @@ export default function App() {
           <button
             onClick={() => setInstructionDrawerOpen(true)}
             className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-            title="พจนานุกรมคำสั่งโจทย์ (?)"
+            title="Instruction Decoder (?)"
           >
             <HelpCircle className="h-4 w-4" />
           </button>
@@ -421,36 +436,36 @@ export default function App() {
       </header>
 
       {/* Main Workspace Frame */}
-      <div className="flex min-h-0 flex-1 overflow-hidden px-2 pb-2 gap-2">
+      <div className="flex min-h-0 flex-1 gap-2 overflow-hidden px-2 pb-2">
         {/* Left Navigation Sidebar (Gmail-inspired) */}
         {sidebarOpen && (
           <aside className="flex w-60 shrink-0 flex-col overflow-y-auto px-1 py-1">
             {/* Primary Compose-style button */}
             <button
               onClick={() => setAddVocabOpen(true)}
-              className="font-thai mb-3 flex items-center gap-2.5 self-start rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3 text-sm font-medium text-[var(--ink-primary)] shadow-xs transition hover:shadow-md"
+              className="mb-3 flex items-center gap-2.5 self-start rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3 text-sm font-medium text-[var(--ink-primary)] shadow-xs transition hover:shadow-md"
             >
               <Plus className="h-4 w-4 text-[var(--accent)]" />
-              เพิ่มคำศัพท์
+              Add word
             </button>
 
             {/* Primary Nav */}
             <nav className="space-y-0.5">
               <button
                 onClick={() => setSection('overview')}
-                className={`font-thai flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
+                className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
                   section === 'overview'
                     ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
                     : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
                 }`}
               >
                 <Inbox className="h-4 w-4 shrink-0" />
-                ภาพรวมบทเรียน
+                Overview
               </button>
 
               <button
                 onClick={() => setSection('vocab')}
-                className={`font-thai flex w-full items-center justify-between gap-3 rounded-full px-3.5 py-2 text-sm transition ${
+                className={`flex w-full items-center justify-between gap-3 rounded-full px-3.5 py-2 text-sm transition ${
                   section === 'vocab'
                     ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
                     : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
@@ -458,26 +473,26 @@ export default function App() {
               >
                 <span className="flex items-center gap-3">
                   <Layers className="h-4 w-4 shrink-0" />
-                  คำศัพท์ & การ์ด
+                  Vocab & Cards
                 </span>
                 <span className="text-xs tabular-nums opacity-70">{allVocab.length}</span>
               </button>
 
               <button
                 onClick={() => setSection('instructions')}
-                className={`font-thai flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
+                className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
                   section === 'instructions'
                     ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
                     : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
                 }`}
               >
                 <BookOpen className="h-4 w-4 shrink-0" />
-                คำสั่งในหนังสือ
+                Commands
               </button>
 
               <button
                 onClick={() => setSection('orthografie')}
-                className={`font-thai flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
+                className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
                   section === 'orthografie'
                     ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
                     : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
@@ -489,7 +504,7 @@ export default function App() {
             </nav>
 
             {/* Chapters label */}
-            <div className="mt-5 mb-1.5 flex items-center justify-between px-3.5">
+            <div className="mb-1.5 mt-5 flex items-center justify-between px-3.5">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Niveau A1
               </span>
@@ -503,7 +518,7 @@ export default function App() {
               </a>
             </div>
 
-            <div className="space-y-0.5 flex-1">
+            <div className="flex-1 space-y-0.5">
               {CHAPTERS.map((ch) => {
                 const isActive = section === 'chapter' && activeChapterId === ch.id;
                 const p = getChapterProgress(state, ch.id);
@@ -525,7 +540,7 @@ export default function App() {
                     <span className="w-7 shrink-0 font-semibold tabular-nums opacity-80">
                       {ch.code}
                     </span>
-                    <span className="font-thai truncate">{ch.titleTh}</span>
+                    <span className="truncate">{ch.titleEn}</span>
                   </button>
                 );
               })}
@@ -558,22 +573,33 @@ export default function App() {
           )}
 
           {section === 'chapter' && (
-            <ChapterWorkspace
-              chapter={activeChapter}
-              progress={getChapterProgress(state, activeChapter.id)}
-              chapterVocab={chapterVocab}
-              pdfFile={pdfFile}
-              audioFile={audioFiles[activeChapter.id] ?? null}
-              onSelectPdf={setPdfFile}
-              onSelectAudio={(file) =>
-                setAudioFiles((prev) => ({ ...prev, [activeChapter.id]: file }))
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-sm text-[var(--ink-muted)]">
+                  Loading study workspace...
+                </div>
               }
-              onPageChange={(page) => updatePage(activeChapter.id, page)}
-              onNoteChange={(note) => updateNote(activeChapter.id, note)}
-              onToggleComplete={() => toggleChapterComplete(activeChapter.id)}
-              onOpenAddVocab={() => setAddVocabOpen(true)}
-              onOpenInstructions={() => setInstructionDrawerOpen(true)}
-            />
+            >
+              <ChapterWorkspace
+                chapter={activeChapter}
+                progress={getChapterProgress(state, activeChapter.id)}
+                chapterVocab={chapterVocab}
+                pdfFile={pdfFile}
+                audioPlaylist={audioPlaylists[activeChapter.id] ?? []}
+                onSelectPdf={setPdfFile}
+                onSelectAudioPlaylist={(files) =>
+                  setAudioPlaylists((prev) => ({
+                    ...prev,
+                    [activeChapter.id]: files,
+                  }))
+                }
+                onPageChange={(page) => updatePage(activeChapter.id, page)}
+                onNoteChange={(note) => updateNote(activeChapter.id, note)}
+                onToggleComplete={() => toggleChapterComplete(activeChapter.id)}
+                onOpenAddVocab={() => setAddVocabOpen(true)}
+                onOpenInstructions={() => setInstructionDrawerOpen(true)}
+              />
+            </Suspense>
           )}
 
           {section === 'vocab' && (
@@ -594,8 +620,8 @@ export default function App() {
         {scratchpadOpen && (
           <aside className="hidden w-72 shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] shadow-xs xl:flex">
             <div className="flex items-center justify-between border-b border-[var(--border)] px-3.5 py-2.5">
-              <span className="font-thai text-xs font-semibold text-[var(--ink-primary)]">
-                กระดาษทดเร็ว (Scratchpad)
+              <span className="text-xs font-semibold text-[var(--ink-primary)]">
+                Quick Scratchpad
               </span>
               <button
                 onClick={() => setScratchpadOpen(false)}
@@ -609,8 +635,8 @@ export default function App() {
               onChange={(e) =>
                 setState((prev) => ({ ...prev, quickScratchpad: e.target.value }))
               }
-              placeholder="จดคำศัพท์หรือประโยคที่เจอระหว่างเรียน..."
-              className="font-thai flex-1 resize-none bg-transparent p-3.5 text-sm leading-relaxed text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
+              placeholder="Jot down words or sentences while reading..."
+              className="flex-1 resize-none bg-transparent p-3.5 text-sm leading-relaxed text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
             />
           </aside>
         )}
@@ -624,21 +650,21 @@ export default function App() {
                 ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                 : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
             }`}
-            title="กระดาษทดเร็ว"
+            title="Quick Scratchpad"
           >
             <StickyNote className="h-4 w-4" />
           </button>
           <button
             onClick={() => setInstructionDrawerOpen(true)}
             className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-            title="พจนานุกรมคำสั่งโจทย์ (?)"
+            title="Instruction Decoder (?)"
           >
             <BookOpen className="h-4 w-4" />
           </button>
           <button
             onClick={() => setAddVocabOpen(true)}
             className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-            title="เพิ่มคำศัพท์ด่วน"
+            title="Quick add word"
           >
             <Plus className="h-4 w-4" />
           </button>

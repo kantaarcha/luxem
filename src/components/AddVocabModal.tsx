@@ -18,36 +18,36 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
 }) => {
   const [lu, setLu] = useState('');
   const [article, setArticle] = useState('');
-  const [pronunciationTh, setPronunciationTh] = useState('');
-  const [th, setTh] = useState('');
+  const [ipa, setIpa] = useState('');
+  const [en, setEn] = useState('');
   const [chapterId, setChapterId] = useState(defaultChapterId);
   const [pos, setPos] = useState<VocabItem['pos']>('noun');
   const [exampleLu, setExampleLu] = useState('');
-  const [exampleTh, setExampleTh] = useState('');
+  const [exampleEn, setExampleEn] = useState('');
 
   if (!open) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!lu.trim() || !th.trim()) return;
+    if (!lu.trim() || !en.trim()) return;
     onAdd({
       id: `custom-${Date.now()}`,
       chapterId,
       lu: lu.trim(),
       article: article.trim() || undefined,
       pos,
-      pronunciationTh: pronunciationTh.trim() || '-',
-      th: th.trim(),
+      ipa: ipa.trim() || undefined,
+      en: en.trim(),
       exampleLu: exampleLu.trim() || undefined,
-      exampleTh: exampleTh.trim() || undefined,
+      exampleEn: exampleEn.trim() || undefined,
       isCustom: true,
     });
     setLu('');
     setArticle('');
-    setPronunciationTh('');
-    setTh('');
+    setIpa('');
+    setEn('');
     setExampleLu('');
-    setExampleTh('');
+    setExampleEn('');
     onClose();
   };
 
@@ -60,7 +60,7 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
       >
         <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3.5">
           <h2 className="font-display text-lg font-semibold text-[var(--ink-primary)]">
-            เพิ่มคำศัพท์ส่วนตัว
+            Add Personal Word
           </h2>
           <button
             type="button"
@@ -74,21 +74,21 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
         <div className="space-y-3 p-5">
           <div className="grid grid-cols-3 gap-2.5">
             <div className="col-span-2">
-              <label className="font-thai mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
-                คำภาษาลักเซมเบิร์ก *
+              <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
+                Luxembourgish *
               </label>
               <input
                 required
                 autoFocus
                 value={lu}
                 onChange={(e) => setLu(e.target.value)}
-                placeholder="เช่น Buch, schaffen..."
+                placeholder="e.g. Buch, schaffen..."
                 className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
               />
             </div>
             <div>
-              <label className="font-thai mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
-                คำนำหน้า
+              <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
+                Article
               </label>
               <input
                 value={article}
@@ -100,33 +100,33 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
           </div>
 
           <div>
-            <label className="font-thai mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
-              คำแปลภาษาไทย *
+            <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
+              English meaning *
             </label>
             <input
               required
-              value={th}
-              onChange={(e) => setTh(e.target.value)}
-              placeholder="เช่น หนังสือ"
+              value={en}
+              onChange={(e) => setEn(e.target.value)}
+              placeholder="e.g. book"
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="font-thai mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
-                คำอ่านเทียบเสียง
+              <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
+                IPA / pronunciation
               </label>
               <input
-                value={pronunciationTh}
-                onChange={(e) => setPronunciationTh(e.target.value)}
-                placeholder="เช่น บุค"
+                value={ipa}
+                onChange={(e) => setIpa(e.target.value)}
+                placeholder="e.g. /buːx/"
                 className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
               />
             </div>
             <div>
-              <label className="font-thai mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
-                บทเรียน
+              <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
+                Chapter
               </label>
               <select
                 value={chapterId}
@@ -143,8 +143,8 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
           </div>
 
           <div>
-            <label className="font-thai mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
-              ชนิดคำ
+            <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
+              Part of speech
             </label>
             <div className="flex flex-wrap gap-1.5">
               {(['noun', 'verb', 'phrase', 'adj', 'other'] as const).map((p) => (
@@ -168,13 +168,13 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
             <input
               value={exampleLu}
               onChange={(e) => setExampleLu(e.target.value)}
-              placeholder="ตัวอย่างประโยค (ถ้ามี)"
+              placeholder="Example sentence in Luxembourgish (optional)"
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs focus:border-[var(--accent)] focus:outline-none"
             />
             <input
-              value={exampleTh}
-              onChange={(e) => setExampleTh(e.target.value)}
-              placeholder="คำแปลตัวอย่างประโยค (ถ้ามี)"
+              value={exampleEn}
+              onChange={(e) => setExampleEn(e.target.value)}
+              placeholder="English translation of example (optional)"
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs focus:border-[var(--accent)] focus:outline-none"
             />
           </div>
@@ -186,14 +186,14 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
             onClick={onClose}
             className="rounded-full px-4 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
           >
-            ยกเลิก
+            Cancel
           </button>
           <button
             type="submit"
             className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-1.5 text-xs font-medium text-white hover:bg-[var(--accent-hover)]"
           >
             <Plus className="h-3.5 w-3.5" />
-            บันทึกคำศัพท์
+            Save word
           </button>
         </div>
       </form>

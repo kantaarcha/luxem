@@ -18,10 +18,10 @@ export const InstructionsView: React.FC = () => {
             Instruction Decoder
           </p>
           <h1 className="font-display mt-1 text-3xl font-semibold text-[var(--ink-primary)]">
-            พจนานุกรมคำสั่งโจทย์ในหนังสือ
+            Textbook Exercise Commands
           </h1>
-          <p className="font-thai mt-1.5 text-sm text-[var(--ink-secondary)]">
-            รวมคำสั่งที่เจอบ่อยที่สุดในหนังสือ <em>Schwätzt Dir Lëtzebuergesch? A1</em> เพื่อให้อ่านโจทย์เข้าใจได้ทันที
+          <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
+            Common Luxembourgish instructions from <em>Schwätzt Dir Lëtzebuergesch? A1</em> decoded into plain English.
           </p>
         </div>
 
@@ -30,13 +30,13 @@ export const InstructionsView: React.FC = () => {
             <button
               key={c.id}
               onClick={() => setCat(c.id)}
-              className={`font-thai rounded-full border px-3.5 py-1 text-xs font-medium transition ${
+              className={`rounded-full border px-3.5 py-1 text-xs font-medium transition ${
                 cat === c.id
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                   : 'border-[var(--border)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
               }`}
             >
-              {c.labelTh}
+              {c.labelEn}
             </button>
           ))}
         </div>
@@ -51,21 +51,20 @@ export const InstructionsView: React.FC = () => {
                 <h2 className="font-display text-lg font-semibold text-[var(--ink-primary)]">
                   {item.lu}
                 </h2>
-                <span className="text-xs text-[var(--ink-muted)]">
-                  {item.pronunciationTh}
-                </span>
+                {item.ipa && (
+                  <span className="text-xs text-[var(--ink-muted)]">
+                    {item.ipa}
+                  </span>
+                )}
               </div>
-              <p className="font-thai mt-1 text-sm font-semibold text-[var(--accent)]">
-                {item.th}{' '}
-                <span className="font-latin text-xs font-normal text-[var(--ink-muted)]">
-                  ({item.en})
-                </span>
+              <p className="mt-1 text-sm font-semibold text-[var(--accent)]">
+                {item.en}
               </p>
               <p className="mt-2 border-l-2 border-[var(--border-strong)] pl-3 text-xs text-[var(--ink-muted)]">
                 <span className="font-medium text-[var(--ink-secondary)]">
                   {item.exampleLu}
                 </span>
-                <span className="font-thai block">{item.exampleTh}</span>
+                <span className="block">{item.exampleEn}</span>
               </p>
             </div>
           ))}
@@ -85,10 +84,10 @@ export const OrthografieView: React.FC = () => {
               Quick Reference
             </p>
             <h1 className="font-display mt-1 text-3xl font-semibold text-[var(--ink-primary)]">
-              Orthografie 2020 & การอ่านออกเสียง
+              Orthografie 2020 & Spelling
             </h1>
-            <p className="font-thai mt-1.5 text-sm text-[var(--ink-secondary)]">
-              สรุปกฎการสะกดคำและการอ่านที่จำเป็นสำหรับระดับ A1 แบบอ่านเข้าใจง่าย
+            <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
+              Key pronunciation and spelling rules needed to read A1 texts smoothly.
             </p>
           </div>
           <a
@@ -97,7 +96,7 @@ export const OrthografieView: React.FC = () => {
             rel="noreferrer"
             className="flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--bg-subtle)]"
           >
-            อ่านฉบับเต็มบน sdl.inll.lu
+            Official guide on sdl.inll.lu
             <ExternalLink className="h-3 w-3" />
           </a>
         </div>
@@ -108,10 +107,10 @@ export const OrthografieView: React.FC = () => {
               key={section.title}
               className="rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-5"
             >
-              <h2 className="font-thai text-base font-semibold text-[var(--ink-primary)]">
+              <h2 className="text-base font-semibold text-[var(--ink-primary)]">
                 {section.title}
               </h2>
-              <p className="font-thai mt-1.5 max-w-[65ch] text-sm text-[var(--ink-secondary)]">
+              <p className="mt-1.5 max-w-[65ch] text-sm text-[var(--ink-secondary)]">
                 {section.body}
               </p>
               <div className="mt-4 divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)]">
@@ -123,7 +122,7 @@ export const OrthografieView: React.FC = () => {
                     <span className="font-display w-36 shrink-0 text-base font-semibold text-[var(--accent)]">
                       {it.token}
                     </span>
-                    <span className="font-thai text-sm text-[var(--ink-secondary)]">
+                    <span className="text-sm text-[var(--ink-secondary)]">
                       {it.desc}
                     </span>
                   </div>

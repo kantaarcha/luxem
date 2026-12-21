@@ -9,6 +9,7 @@ import {
   ZoomOut,
   FileText,
   X,
+  Maximize2,
 } from 'lucide-react';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -19,6 +20,13 @@ interface PdfPaneProps {
   onSelectFile: (file: File | null) => void;
   initialPage: number;
   onPageChange: (page: number) => void;
+}
+
+function isPdfFile(file: File): boolean {
+  return (
+    file.type === 'application/pdf' ||
+    file.name.toLowerCase().endsWith('.pdf')
+  );
 }
 
 export const PdfPane: React.FC<PdfPaneProps> = ({
@@ -32,6 +40,7 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
+  const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
 
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState<number>(0);
@@ -42,12 +51,23 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
 
-  // Load PDF document when file changes
+  // Load PDF document when file changes & destroy previous instance cleanly
   useEffect(() => {
+    if (renderTaskRef.current) {
+      renderTaskRef.current.cancel();
+      renderTaskRef.current = null;
+    }
+
+    if (pdfDocRef.current) {
+      pdfDocRef.current.destroy().catch(() => {});
+      pdfDocRef.current = null;
+    }
+
     if (!pdfFile) {
       setPdfDoc(null);
       setNumPages(0);
       setError(null);
+      setLoading(false);
       return;
     }
 
@@ -59,7 +79,11 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
       .arrayBuffer()
       .then((buffer) => pdfjsLib.getDocument({ data: buffer }).promise)
       .then((doc) => {
-        if (cancelled) return;
+        if (cancelled) {
+          doc.destroy().catch(() => {});
+          return;
+        }
+        pdfDocRef.current = doc;
         setPdfDoc(doc);
         setNumPages(doc.numPages);
         const target = Math.min(Math.max(1, initialPage || 1), doc.numPages);
@@ -67,9 +91,13 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
         setPageInput(String(target));
         setLoading(false);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (cancelled) return;
-        setError('ไม่สามารถเปิดไฟล์ PDF นี้ได้ กรุณาลองเลือกไฟล์ใหม่อีกครั้ง');
+        const msg =
+          err instanceof Error && err.name === 'PasswordException'
+            ? 'This PDF is password-protected and cannot be opened here.'
+            : 'Could not render this PDF file. Please verify it is a valid, uncorrupted PDF.';
+        setError(msg);
         setLoading(false);
       });
 
@@ -77,6 +105,14 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
       cancelled = true;
     };
   }, [pdfFile]);
+
+  // Clean up PDF document on unmount
+  useEffect(() => {
+    return () => {
+      if (renderTaskRef.current) renderTaskRef.current.cancel();
+      if (pdfDocRef.current) pdfDocRef.current.destroy().catch(() => {});
+    };
+  }, []);
 
   // Sync page when switching chapters with an already-loaded PDF
   useEffect(() => {
@@ -96,31 +132,39 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
 
     if (renderTaskRef.current) {
       renderTaskRef.current.cancel();
+      renderTaskRef.current = null;
     }
 
-    pdfDoc.getPage(page).then((pdfPage) => {
-      if (cancelled) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const viewport = pdfPage.getViewport({ scale });
-      canvas.width = Math.floor(viewport.width * dpr);
-      canvas.height = Math.floor(viewport.height * dpr);
-      canvas.style.width = `${Math.floor(viewport.width)}px`;
-      canvas.style.height = `${Math.floor(viewport.height)}px`;
+    pdfDoc
+      .getPage(page)
+      .then((pdfPage) => {
+        if (cancelled) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const viewport = pdfPage.getViewport({ scale });
+        canvas.width = Math.floor(viewport.width * dpr);
+        canvas.height = Math.floor(viewport.height * dpr);
+        canvas.style.width = `${Math.floor(viewport.width)}px`;
+        canvas.style.height = `${Math.floor(viewport.height)}px`;
 
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
 
-      const task = pdfPage.render({
-        canvas,
-        canvasContext: ctx,
-        viewport,
-        transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
+        const task = pdfPage.render({
+          canvas,
+          canvasContext: ctx,
+          viewport,
+          transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
+        });
+        renderTaskRef.current = task;
+        task.promise.catch(() => {
+          // cancelled or interrupted render
+        });
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setError(`Could not render page ${page}.`);
+        }
       });
-      renderTaskRef.current = task;
-      task.promise.catch(() => {
-        // cancelled render
-      });
-    });
 
     return () => {
       cancelled = true;
@@ -135,12 +179,24 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
     onPageChange(clamped);
   };
 
+  const fitWidth = () => {
+    if (!pdfDoc || !containerRef.current) return;
+    const available = Math.max(240, containerRef.current.clientWidth - 40);
+    pdfDoc.getPage(page).then((pdfPage) => {
+      const base = pdfPage.getViewport({ scale: 1 });
+      const nextScale = Math.min(2.4, Math.max(0.5, +(available / base.width).toFixed(2)));
+      setScale(nextScale);
+    });
+  };
+
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
     const file = e.dataTransfer.files?.[0];
-    if (file && file.type === 'application/pdf') {
+    if (file && isPdfFile(file)) {
       onSelectFile(file);
+    } else if (file) {
+      setError('Please drop a .pdf file.');
     }
   };
 
@@ -159,11 +215,11 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept="application/pdf"
+        accept="application/pdf,.pdf"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) onSelectFile(f);
+          if (f && isPdfFile(f)) onSelectFile(f);
           e.target.value = '';
         }}
       />
@@ -173,7 +229,7 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
         <div className="flex min-w-0 items-center gap-2">
           <FileText className="h-4 w-4 shrink-0 text-[var(--accent)]" />
           <span className="truncate text-xs font-medium text-[var(--ink-secondary)]">
-            {pdfFile ? pdfFile.name : `หนังสือ PDF · ${chapterTitle}`}
+            {pdfFile ? pdfFile.name : `PDF · ${chapterTitle}`}
           </span>
         </div>
 
@@ -183,7 +239,7 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
               onClick={() => goToPage(page - 1)}
               disabled={page <= 1}
               className="rounded-md p-1 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:opacity-35"
-              title="หน้าก่อนหน้า"
+              title="Previous page"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -211,17 +267,17 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
               onClick={() => goToPage(page + 1)}
               disabled={page >= numPages}
               className="rounded-md p-1 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:opacity-35"
-              title="หน้าถัดไป"
+              title="Next page"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
 
-            <div className="mx-1.5 h-4 w-px bg-[var(--border)]" />
+            <div className="mx-1 h-4 w-px bg-[var(--border)]" />
 
             <button
-              onClick={() => setScale((s) => Math.max(0.6, +(s - 0.15).toFixed(2)))}
+              onClick={() => setScale((s) => Math.max(0.5, +(s - 0.15).toFixed(2)))}
               className="rounded-md p-1 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-              title="ย่อ"
+              title="Zoom out"
             >
               <ZoomOut className="h-3.5 w-3.5" />
             </button>
@@ -231,23 +287,30 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
             <button
               onClick={() => setScale((s) => Math.min(2.4, +(s + 0.15).toFixed(2)))}
               className="rounded-md p-1 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-              title="ขยาย"
+              title="Zoom in"
             >
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
+            <button
+              onClick={fitWidth}
+              className="rounded-md p-1 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+              title="Fit to pane width"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
 
-            <div className="mx-1.5 h-4 w-px bg-[var(--border)]" />
+            <div className="mx-1 h-4 w-px bg-[var(--border)]" />
 
             <button
               onClick={openPicker}
               className="rounded-md px-2 py-1 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]"
             >
-              เปลี่ยนไฟล์
+              Replace
             </button>
             <button
               onClick={() => onSelectFile(null)}
               className="rounded-md p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--danger)]"
-              title="ปิดไฟล์ PDF"
+              title="Close PDF"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -258,7 +321,7 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
             className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3 py-1 text-xs font-medium text-white hover:bg-[var(--accent-hover)]"
           >
             <FileUp className="h-3.5 w-3.5" />
-            เปิดไฟล์ PDF
+            Open PDF
           </button>
         )}
       </div>
@@ -276,35 +339,35 @@ export const PdfPane: React.FC<PdfPaneProps> = ({
               <FileUp className="h-6 w-6" />
             </div>
             <h3 className="font-display text-xl font-semibold text-[var(--ink-primary)]">
-              เปิดหนังสือ PDF ของคุณ
+              Open your local PDF book
             </h3>
-            <p className="font-thai mt-2 text-sm text-[var(--ink-secondary)]">
-              ลากไฟล์ PDF หนังสือ <em>Schwätzt Dir Lëtzebuergesch? A1</em> มาวางตรงนี้ หรือกดเลือกจากเครื่อง
-              ไฟล์จะถูกเปิดในเบราว์เซอร์เท่านั้น ไม่อัปโหลดขึ้นเซิร์ฟเวอร์
+            <p className="mt-2 text-sm text-[var(--ink-secondary)]">
+              Drag and drop your <em>Schwätzt Dir Lëtzebuergesch? A1</em> PDF here, or pick it from your device.
+              Files stay strictly inside your browser and are never uploaded.
             </p>
             <button
               onClick={openPicker}
               className="mt-5 flex items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2 text-sm font-medium text-white transition hover:bg-[var(--accent-hover)]"
             >
               <FileUp className="h-4 w-4" />
-              เลือกไฟล์ PDF จากเครื่อง
+              Choose PDF file
             </button>
-            <p className="font-thai mt-4 text-xs text-[var(--ink-muted)]">
-              ระบบจะจำเลขหน้าล่าสุดของแต่ละบทไว้ให้อัตโนมัติ (ล่าสุด: หน้า {initialPage || 1})
+            <p className="mt-4 text-xs text-[var(--ink-muted)] tabular-nums">
+              Last saved page for {chapterTitle}: Page {initialPage || 1}
             </p>
           </div>
         ) : loading ? (
           <div className="flex h-full items-center justify-center text-sm text-[var(--ink-muted)]">
-            กำลังเปิดเอกสาร PDF...
+            Loading PDF document...
           </div>
         ) : error ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-            <p className="font-thai text-sm text-[var(--danger)]">{error}</p>
+            <p className="max-w-sm text-sm text-[var(--danger)]">{error}</p>
             <button
               onClick={openPicker}
               className="rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-1.5 text-xs font-medium text-[var(--ink-primary)]"
             >
-              เลือกไฟล์ใหม่
+              Try another file
             </button>
           </div>
         ) : (

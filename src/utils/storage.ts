@@ -17,11 +17,24 @@ export function loadStudyState(): StudyState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_STATE;
     const parsed = JSON.parse(raw) as Partial<StudyState>;
+    // Migrate older custom vocab entries that stored meaning in `th`
+    const customVocab = Array.isArray(parsed.customVocab)
+      ? parsed.customVocab.map((item) => {
+          const legacy = item as unknown as Record<string, unknown>;
+          return {
+            ...item,
+            en: item.en || (typeof legacy.th === 'string' ? legacy.th : ''),
+            exampleEn:
+              item.exampleEn ||
+              (typeof legacy.exampleTh === 'string' ? legacy.exampleTh : undefined),
+          };
+        })
+      : [];
     return {
       ...DEFAULT_STATE,
       ...parsed,
       progress: parsed.progress ?? {},
-      customVocab: Array.isArray(parsed.customVocab) ? parsed.customVocab : [],
+      customVocab,
       flashcardRatings: parsed.flashcardRatings ?? {},
       quickScratchpad: parsed.quickScratchpad ?? '',
     };
@@ -69,7 +82,7 @@ export async function importStudyBackup(file: File): Promise<StudyState> {
   const text = await file.text();
   const parsed = JSON.parse(text) as Partial<StudyState>;
   if (typeof parsed !== 'object' || parsed === null) {
-    throw new Error('ไฟล์สำรองไม่ถูกต้อง');
+    throw new Error('Invalid backup file format.');
   }
   return {
     ...DEFAULT_STATE,

@@ -40,8 +40,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
       if (!q) return true;
       return (
         v.lu.toLowerCase().includes(q) ||
-        v.th.toLowerCase().includes(q) ||
-        (v.en ?? '').toLowerCase().includes(q)
+        v.en.toLowerCase().includes(q)
       );
     });
   }, [allVocab, chapterFilter, query]);
@@ -71,11 +70,11 @@ export const VocabView: React.FC<VocabViewProps> = ({
 
   const ratingLabel = (r?: FlashcardRating) => {
     if (r === 'easy')
-      return <span className="rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--success)]">แม่นแล้ว</span>;
+      return <span className="rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--success)]">Easy</span>;
     if (r === 'good')
-      return <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]">พอจำได้</span>;
+      return <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]">Good</span>;
     if (r === 'again')
-      return <span className="rounded-full bg-[var(--danger-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--danger)]">ทวนซ้ำ</span>;
+      return <span className="rounded-full bg-[var(--danger-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--danger)]">Again</span>;
     return <span className="text-[11px] text-[var(--ink-muted)]">—</span>;
   };
 
@@ -86,10 +85,10 @@ export const VocabView: React.FC<VocabViewProps> = ({
         <div className="flex flex-col gap-3 border-b border-[var(--border)] pb-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="font-display text-3xl font-semibold text-[var(--ink-primary)]">
-              คลังคำศัพท์ & Flashcards
+              Vocabulary & Flashcards
             </h1>
-            <p className="font-thai mt-1 text-sm text-[var(--ink-secondary)]">
-              รวมคำศัพท์พื้นฐาน A1 และคำศัพท์ที่คุณจดเพิ่มเองจากในหนังสือ
+            <p className="mt-1 text-sm text-[var(--ink-secondary)]">
+              Core A1 vocabulary with English meanings, IPA hints, and your custom word list.
             </p>
           </div>
 
@@ -104,7 +103,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
                 }`}
               >
                 <Table2 className="h-3.5 w-3.5" />
-                ตาราง
+                Table
               </button>
               <button
                 onClick={() => {
@@ -126,7 +125,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
               className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[var(--accent-hover)]"
             >
               <Plus className="h-3.5 w-3.5" />
-              เพิ่มคำศัพท์
+              Add word
             </button>
           </div>
         </div>
@@ -141,7 +140,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
                 setQuery(e.target.value);
                 setCardIndex(0);
               }}
-              placeholder="ค้นหาคำศัพท์..."
+              placeholder="Search Luxembourgish or English..."
               className="w-full bg-transparent text-sm focus:outline-none"
             />
           </div>
@@ -154,7 +153,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
             }}
             className="rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 text-sm focus:border-[var(--accent)] focus:outline-none"
           >
-            <option value="all">ทุกบท ({allVocab.length})</option>
+            <option value="all">All chapters ({allVocab.length})</option>
             {CHAPTERS.filter((c) => !c.isReview).map((c) => (
               <option key={c.id} value={c.id}>
                 {c.code} · {c.titleLu}
@@ -168,12 +167,12 @@ export const VocabView: React.FC<VocabViewProps> = ({
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--border)] bg-[var(--bg-canvas)] text-xs font-medium text-[var(--ink-muted)]">
-                  <th className="px-4 py-2.5">คำศัพท์</th>
-                  <th className="px-4 py-2.5">คำอ่าน</th>
-                  <th className="px-4 py-2.5">ความหมาย</th>
-                  <th className="px-4 py-2.5">บท</th>
-                  <th className="px-4 py-2.5">สถานะ</th>
-                  <th className="px-4 py-2.5 w-10"></th>
+                  <th className="px-4 py-2.5">Word</th>
+                  <th className="px-4 py-2.5">IPA</th>
+                  <th className="px-4 py-2.5">Meaning (English)</th>
+                  <th className="px-4 py-2.5">Ch.</th>
+                  <th className="px-4 py-2.5">Status</th>
+                  <th className="w-10 px-4 py-2.5"></th>
                 </tr>
               </thead>
               <tbody>
@@ -196,16 +195,16 @@ export const VocabView: React.FC<VocabViewProps> = ({
                           </span>
                           {v.isCustom && (
                             <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]">
-                              ส่วนตัว
+                              Custom
                             </span>
                           )}
                         </div>
                       </td>
                       <td className="px-4 py-3 text-xs text-[var(--ink-muted)]">
-                        {v.pronunciationTh}
+                        {v.ipa || '—'}
                       </td>
-                      <td className="font-thai px-4 py-3 text-sm text-[var(--ink-secondary)]">
-                        {v.th}
+                      <td className="px-4 py-3 text-sm text-[var(--ink-secondary)]">
+                        {v.en}
                       </td>
                       <td className="px-4 py-3 text-xs font-medium tabular-nums text-[var(--ink-muted)]">
                         {ch?.code ?? '—'}
@@ -218,7 +217,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
                           <button
                             onClick={() => onDeleteCustom(v.id)}
                             className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
-                            title="ลบคำศัพท์นี้"
+                            title="Delete word"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -237,9 +236,9 @@ export const VocabView: React.FC<VocabViewProps> = ({
               <div className="space-y-4">
                 <div className="flex items-center justify-between text-xs tabular-nums text-[var(--ink-muted)]">
                   <span>
-                    ใบที่ {safeIndex + 1} / {filtered.length}
+                    Card {safeIndex + 1} / {filtered.length}
                   </span>
-                  <span>กด Space เพื่อพลิกการ์ด · ←/→ เปลี่ยนใบ</span>
+                  <span>Space: flip · ←/→: navigate</span>
                 </div>
 
                 <button
@@ -256,12 +255,14 @@ export const VocabView: React.FC<VocabViewProps> = ({
                       <h2 className="font-display mt-1 text-4xl font-semibold text-[var(--ink-primary)]">
                         {activeCard.lu}
                       </h2>
-                      <p className="mt-3 text-xs text-[var(--ink-muted)]">
-                        {activeCard.pronunciationTh}
-                      </p>
+                      {activeCard.ipa && (
+                        <p className="mt-3 text-xs text-[var(--ink-muted)]">
+                          {activeCard.ipa}
+                        </p>
+                      )}
                       <span className="mt-6 flex items-center gap-1 text-xs text-[var(--ink-muted)]">
                         <RotateCw className="h-3 w-3" />
-                        แตะเพื่อดูคำแปล
+                        Click to reveal meaning
                       </span>
                     </>
                   ) : (
@@ -270,22 +271,17 @@ export const VocabView: React.FC<VocabViewProps> = ({
                         {activeCard.article ? `${activeCard.article} ` : ''}
                         {activeCard.lu}
                       </p>
-                      <h2 className="font-thai mt-2 text-2xl font-semibold text-[var(--accent)]">
-                        {activeCard.th}
+                      <h2 className="mt-2 text-2xl font-semibold text-[var(--accent)]">
+                        {activeCard.en}
                       </h2>
-                      {activeCard.en && (
-                        <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                          {activeCard.en}
-                        </p>
-                      )}
                       {activeCard.exampleLu && (
                         <div className="mt-5 rounded-xl bg-[var(--bg-canvas)] px-4 py-2.5 text-xs">
                           <p className="font-medium text-[var(--ink-primary)]">
                             {activeCard.exampleLu}
                           </p>
-                          {activeCard.exampleTh && (
-                            <p className="font-thai mt-0.5 text-[var(--ink-secondary)]">
-                              {activeCard.exampleTh}
+                          {activeCard.exampleEn && (
+                            <p className="mt-0.5 text-[var(--ink-secondary)]">
+                              {activeCard.exampleEn}
                             </p>
                           )}
                         </div>
@@ -312,9 +308,9 @@ export const VocabView: React.FC<VocabViewProps> = ({
                         setFlipped(false);
                         setCardIndex((i) => i + 1);
                       }}
-                      className="font-thai rounded-full border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-1.5 text-xs font-medium text-[var(--danger)]"
+                      className="rounded-full border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-1.5 text-xs font-medium text-[var(--danger)]"
                     >
-                      ยังจำไม่ได้
+                      Again
                     </button>
                     <button
                       onClick={() => {
@@ -322,9 +318,9 @@ export const VocabView: React.FC<VocabViewProps> = ({
                         setFlipped(false);
                         setCardIndex((i) => i + 1);
                       }}
-                      className="font-thai rounded-full border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-4 py-1.5 text-xs font-medium text-[var(--accent)]"
+                      className="rounded-full border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-4 py-1.5 text-xs font-medium text-[var(--accent)]"
                     >
-                      พอจำได้
+                      Good
                     </button>
                     <button
                       onClick={() => {
@@ -332,9 +328,9 @@ export const VocabView: React.FC<VocabViewProps> = ({
                         setFlipped(false);
                         setCardIndex((i) => i + 1);
                       }}
-                      className="font-thai rounded-full border border-[var(--success)]/30 bg-[var(--success-soft)] px-4 py-1.5 text-xs font-medium text-[var(--success)]"
+                      className="rounded-full border border-[var(--success)]/30 bg-[var(--success-soft)] px-4 py-1.5 text-xs font-medium text-[var(--success)]"
                     >
-                      แม่นแล้ว
+                      Easy
                     </button>
                   </div>
 
@@ -350,8 +346,8 @@ export const VocabView: React.FC<VocabViewProps> = ({
                 </div>
               </div>
             ) : (
-              <p className="font-thai py-10 text-center text-sm text-[var(--ink-muted)]">
-                ไม่พบคำศัพท์ในตัวกรองนี้
+              <p className="py-10 text-center text-sm text-[var(--ink-muted)]">
+                No vocabulary found for this filter.
               </p>
             )}
           </div>

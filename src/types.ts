@@ -11,12 +11,12 @@ export interface Chapter {
   id: string;
   code: string; // e.g., K1, WK1
   titleLu: string;
-  titleTh: string;
-  summaryTh: string;
+  titleEn: string;
+  summaryEn: string;
   audioRange: string;
   sdlUrl: string;
   isReview?: boolean;
-  topicsTh: string[];
+  topicsEn: string[];
   estimatedMinutes: number;
 }
 
@@ -27,24 +27,23 @@ export interface VocabItem {
   article?: string; // e.g., 'den', 'de', 'd’'
   pos: 'noun' | 'verb' | 'adj' | 'phrase' | 'number' | 'other';
   gender?: 'm' | 'f' | 'n' | 'pl';
-  pronunciationTh: string;
-  th: string;
-  en?: string;
+  ipa?: string;
+  en: string;
   exampleLu?: string;
-  exampleTh?: string;
+  exampleEn?: string;
   isCustom?: boolean;
 }
 
 export interface GrammarPoint {
   id: string;
   chapterId: string;
-  titleTh: string;
+  titleEn: string;
   titleLu?: string;
-  explanationTh: string;
+  explanationEn: string;
   bullets?: string[];
   examples: Array<{
     lu: string;
-    th: string;
+    en: string;
     note?: string;
   }>;
 }
@@ -52,11 +51,10 @@ export interface GrammarPoint {
 export interface InstructionItem {
   lu: string;
   baseVerb?: string;
-  pronunciationTh: string;
-  th: string;
+  ipa?: string;
   en: string;
   exampleLu: string;
-  exampleTh: string;
+  exampleEn: string;
   category: 'listen-speak' | 'read-write' | 'exercise' | 'classroom';
 }
 

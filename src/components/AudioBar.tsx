@@ -9,14 +9,17 @@ import {
   Upload,
   ExternalLink,
   X,
+  SkipBack,
+  SkipForward,
+  AlertCircle,
 } from 'lucide-react';
 
 interface AudioBarProps {
   chapterTitle: string;
   audioRange: string;
   sdlUrl: string;
-  audioFile: File | null;
-  onSelectAudio: (file: File | null) => void;
+  playlist: File[];
+  onSelectPlaylist: (files: File[]) => void;
 }
 
 const SPEEDS = [0.75, 0.9, 1, 1.25];
@@ -32,12 +35,13 @@ export const AudioBar: React.FC<AudioBarProps> = ({
   chapterTitle,
   audioRange,
   sdlUrl,
-  audioFile,
-  onSelectAudio,
+  playlist,
+  onSelectPlaylist,
 }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
+  const [trackIndex, setTrackIndex] = useState(0);
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -45,9 +49,18 @@ export const AudioBar: React.FC<AudioBarProps> = ({
   const [speed, setSpeed] = useState(1);
   const [loopA, setLoopA] = useState<number | null>(null);
   const [loopB, setLoopB] = useState<number | null>(null);
+  const [audioError, setAudioError] = useState<string | null>(null);
+
+  const safeIndex = playlist.length > 0 ? Math.min(trackIndex, playlist.length - 1) : 0;
+  const currentFile = playlist[safeIndex] ?? null;
 
   useEffect(() => {
-    if (!audioFile) {
+    setTrackIndex(0);
+  }, [playlist]);
+
+  useEffect(() => {
+    setAudioError(null);
+    if (!currentFile) {
       setObjectUrl(null);
       setPlaying(false);
       setCurrentTime(0);
@@ -56,12 +69,15 @@ export const AudioBar: React.FC<AudioBarProps> = ({
       setLoopB(null);
       return;
     }
-    const url = URL.createObjectURL(audioFile);
+    const url = URL.createObjectURL(currentFile);
     setObjectUrl(url);
+    setPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
     setLoopA(null);
     setLoopB(null);
     return () => URL.revokeObjectURL(url);
-  }, [audioFile]);
+  }, [currentFile]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -77,6 +93,7 @@ export const AudioBar: React.FC<AudioBarProps> = ({
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
           target.isContentEditable)
       ) {
         return;
@@ -105,8 +122,11 @@ export const AudioBar: React.FC<AudioBarProps> = ({
   const togglePlay = () => {
     const el = audioRef.current;
     if (!el) return;
+    setAudioError(null);
     if (el.paused) {
-      el.play().catch(() => {});
+      el.play().catch(() => {
+        setAudioError('Playback failed. Click play again or try MP3/WAV.');
+      });
     } else {
       el.pause();
     }
@@ -139,6 +159,18 @@ export const AudioBar: React.FC<AudioBarProps> = ({
     }
   };
 
+  const handlePickFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length > 0) {
+      // Natural numeric sort so Audio 2 comes before Audio 10
+      const sorted = files.sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+      );
+      onSelectPlaylist(sorted);
+    }
+    e.target.value = '';
+  };
+
   const hasLoop = loopA !== null && loopB !== null && loopB > loopA;
 
   return (
@@ -146,13 +178,10 @@ export const AudioBar: React.FC<AudioBarProps> = ({
       <input
         ref={inputRef}
         type="file"
-        accept="audio/*"
+        multiple
+        accept="audio/*,.mp3,.wav,.m4a,.ogg"
         className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) onSelectAudio(f);
-          e.target.value = '';
-        }}
+        onChange={handlePickFiles}
       />
 
       {objectUrl && (
@@ -161,54 +190,105 @@ export const AudioBar: React.FC<AudioBarProps> = ({
           src={objectUrl}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
-          onEnded={() => setPlaying(false)}
+          onEnded={() => {
+            setPlaying(false);
+            if (safeIndex < playlist.length - 1) {
+              setTrackIndex((i) => i + 1);
+            }
+          }}
           onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
           onTimeUpdate={handleTimeUpdate}
+          onError={() =>
+            setAudioError('Unsupported or unreadable audio file format.')
+          }
         />
       )}
 
+      {audioError && (
+        <div className="mb-1.5 flex items-center gap-1.5 rounded-lg bg-[var(--danger-soft)] px-2.5 py-1 text-xs text-[var(--danger)]">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          <span>{audioError}</span>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Track info / load button */}
+        {/* Track info / playlist selector */}
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
             <Volume2 className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-xs font-semibold text-[var(--ink-primary)]">
-              {audioFile ? audioFile.name : `เสียงประกอบ ${chapterTitle} (${audioRange})`}
-            </p>
+            {currentFile && playlist.length > 1 ? (
+              <select
+                value={safeIndex}
+                onChange={(e) => setTrackIndex(Number(e.target.value))}
+                className="max-w-[210px] truncate rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-xs font-semibold text-[var(--ink-primary)] focus:border-[var(--accent)] focus:outline-none"
+              >
+                {playlist.map((f, idx) => (
+                  <option key={`${f.name}-${idx}`} value={idx}>
+                    {idx + 1}/{playlist.length} · {f.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className="max-w-[220px] truncate text-xs font-semibold text-[var(--ink-primary)]">
+                {currentFile
+                  ? currentFile.name
+                  : `${chapterTitle} Audio (${audioRange})`}
+              </p>
+            )}
             <p className="truncate text-[11px] text-[var(--ink-muted)]">
-              {audioFile
-                ? 'กด Space เล่น/หยุด · ←/→ ย้อน/ข้าม 5s · [ / ] ตั้ง A-B Loop'
-                : 'เลือกไฟล์เสียงจากเครื่อง หรือเปิดฟังบน sdl.inll.lu'}
+              {currentFile
+                ? 'Space: play/pause · ←/→: ±5s · [ / ]: A-B loop'
+                : 'Select one or multiple MP3/WAV tracks, or open sdl.inll.lu'}
             </p>
           </div>
         </div>
 
         {/* Center controls */}
         {objectUrl ? (
-          <div className="flex flex-1 items-center justify-center gap-2 min-w-[260px]">
+          <div className="flex min-w-[260px] flex-1 items-center justify-center gap-1.5">
+            {playlist.length > 1 && (
+              <button
+                onClick={() => setTrackIndex((i) => Math.max(0, i - 1))}
+                disabled={safeIndex <= 0}
+                className="rounded-md p-1 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:opacity-30"
+                title="Previous track"
+              >
+                <SkipBack className="h-3.5 w-3.5" />
+              </button>
+            )}
             <button
               onClick={() => seekBy(-5)}
               className="rounded-md p-1.5 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-              title="ย้อน 5 วินาที (←)"
+              title="Back 5s (←)"
             >
               <RotateCcw className="h-4 w-4" />
             </button>
             <button
               onClick={togglePlay}
               className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
-              title="เล่น / หยุด (Space)"
+              title="Play / Pause (Space)"
             >
-              {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 ml-0.5" />}
+              {playing ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
             </button>
             <button
               onClick={() => seekBy(5)}
               className="rounded-md p-1.5 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-              title="ข้าม 5 วินาที (→)"
+              title="Forward 5s (→)"
             >
               <RotateCw className="h-4 w-4" />
             </button>
+            {playlist.length > 1 && (
+              <button
+                onClick={() => setTrackIndex((i) => Math.min(playlist.length - 1, i + 1))}
+                disabled={safeIndex >= playlist.length - 1}
+                className="rounded-md p-1 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:opacity-30"
+                title="Next track"
+              >
+                <SkipForward className="h-3.5 w-3.5" />
+              </button>
+            )}
 
             <span className="ml-1 w-10 text-right text-xs tabular-nums text-[var(--ink-muted)]">
               {formatTime(currentTime)}
@@ -224,7 +304,7 @@ export const AudioBar: React.FC<AudioBarProps> = ({
                 if (audioRef.current) audioRef.current.currentTime = v;
                 setCurrentTime(v);
               }}
-              className="h-1.5 flex-1 max-w-xs cursor-pointer accent-[var(--accent)]"
+              className="h-1.5 max-w-xs flex-1 cursor-pointer accent-[var(--accent)]"
             />
             <span className="w-10 text-xs tabular-nums text-[var(--ink-muted)]">
               {formatTime(duration)}
@@ -237,7 +317,7 @@ export const AudioBar: React.FC<AudioBarProps> = ({
               className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[var(--accent-hover)]"
             >
               <Upload className="h-3.5 w-3.5" />
-              เลือกไฟล์เสียง (MP3/WAV)
+              Load audio track(s)
             </button>
             <a
               href={sdlUrl}
@@ -245,7 +325,7 @@ export const AudioBar: React.FC<AudioBarProps> = ({
               rel="noreferrer"
               className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
             >
-              เปิด sdl.inll.lu
+              sdl.inll.lu
               <ExternalLink className="h-3 w-3" />
             </a>
           </div>
@@ -260,7 +340,7 @@ export const AudioBar: React.FC<AudioBarProps> = ({
                 setSpeed(SPEEDS[(idx + 1) % SPEEDS.length]);
               }}
               className="rounded-md border border-[var(--border)] px-2 py-1 text-xs font-medium tabular-nums text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-              title="เปลี่ยนความเร็วเสียง"
+              title="Playback speed"
             >
               {speed}x
             </button>
@@ -271,7 +351,7 @@ export const AudioBar: React.FC<AudioBarProps> = ({
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                   : 'border-[var(--border)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
               }`}
-              title="ตั้งจุด A-B Loop เพื่อฟังซ้ำ"
+              title="Set A-B loop points"
             >
               <Repeat className="h-3 w-3" />
               {hasLoop
@@ -283,14 +363,14 @@ export const AudioBar: React.FC<AudioBarProps> = ({
             <button
               onClick={() => inputRef.current?.click()}
               className="rounded-md px-2 py-1 text-xs text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)]"
-              title="เปลี่ยนไฟล์เสียง"
+              title="Replace audio tracks"
             >
-              เปลี่ยน
+              Change
             </button>
             <button
-              onClick={() => onSelectAudio(null)}
+              onClick={() => onSelectPlaylist([])}
               className="rounded-md p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--danger)]"
-              title="ปิดไฟล์เสียง"
+              title="Clear playlist"
             >
               <X className="h-3.5 w-3.5" />
             </button>
