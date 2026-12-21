@@ -1,8 +1,14 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.0.4)
+# Luxem A1 — Personal Study Companion (PATCH 1.0.45)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.0.4
+## What’s New in PATCH 1.0.45
+
+- **Native Luxembourgish audio from `LOD.lu`:** Single-word speaker clicks now stream authentic human recordings directly from the official open dictionary (`https://lod.lu/uploads/AAC/<id>.m4a` / `.ogg`, resolving IDs via `lod.lu/api/en/search` when CORS permits and caching in memory).
+- **Zero English fallback:** Falls back strictly to `lb`/`de` Web Speech API voices or Google Translate `tl=de`, and displays a subtle source tag (`Native LOD.lu` / `DE approx`) after playback.
+- **`Sproochmaschinn.lu` AI TTS link:** Added a direct backup link to Luxembourg’s official government AI text-to-speech (`ZLS Sproochmaschinn.lu`) when inline playback is blocked.
+
+## Previous Highlights (PATCH 1.0.4)
 
 - **Strict German (`de-DE`) TTS fix:** Waits asynchronously for Web Speech API voices to load (`voiceschanged`), enforces `lang='de-DE'` so it never falls back to English, tries both `tw-ob` and `gtx` Google Translate `tl=de` clients, and switches the Google Translate fallback link from `sl=lb` to **`sl=de`**.
 - **Global custom `<select>` chevron fix:** Applied `appearance: none` with a crisp custom SVG chevron positioned cleanly at `right: 0.7rem` and `padding-right: 2.25rem` on **every** `<select>` element (Chapter filter, Audio playlist, Add Word modal) across light, sepia, and dark themes.

@@ -40,13 +40,13 @@ const STEPS = [
   },
   {
     icon: Volume2,
-    eyebrow: 'Step 3 of 5 · AI Dictionary Speaker',
-    title: 'Tap the speaker icon to hear pronunciation',
-    body: 'Because Google Translate does not ship a dedicated Luxembourgish voice, the speaker button uses the closest accent — German (de) — so you can still hear words aloud immediately.',
+    eyebrow: 'Step 3 of 5 · Native & AI Speaker',
+    title: 'Authentic Luxembourgish pronunciation',
+    body: 'The speaker button first plays authentic human Luxembourgish audio from LOD.lu (the official national dictionary). For full sentences, it falls back strictly to German (de) — never English.',
     tips: [
-      'Use the “LOD” button next to any word to hear authentic native Luxembourgish recordings on LOD.lu.',
-      'Use the “Copy” icon to quickly copy a word or sentence.',
-      'Hover or click any “?” badge (M, F, N, IPA, V2) — tooltips now float cleanly above every frame.',
+      'A tiny label appears after playback showing whether you heard “Native LOD.lu” or “DE approx”.',
+      'If your browser blocks inline audio, click “LOD” or “AI (LB)” (ZLS Sproochmaschinn.lu — official Luxembourgish AI voice).',
+      'Hover or click any “?” badge (M, F, N, IPA, V2) — tooltips float cleanly above every frame.',
     ],
   },
   {
