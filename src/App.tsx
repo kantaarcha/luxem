@@ -62,6 +62,7 @@ export default function App() {
   const [instructionDrawerOpen, setInstructionDrawerOpen] = useState(false);
   const [addVocabOpen, setAddVocabOpen] = useState(false);
   const [editingVocab, setEditingVocab] = useState<VocabItem | null>(null);
+  const [prefillVocab, setPrefillVocab] = useState<Partial<VocabItem> | null>(null);
   const [scratchpadOpen, setScratchpadOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(() => {
     try {
@@ -289,7 +290,7 @@ export default function App() {
               A1
             </span>
             <span className="hidden text-[10px] font-medium text-[var(--ink-muted)] sm:inline">
-              v1.1.57
+              v1.1.6
             </span>
           </button>
         </div>
@@ -667,18 +668,30 @@ export default function App() {
               ratings={state.flashcardRatings}
               onRate={rateFlashcard}
               onEditCustom={(item) => {
+                setPrefillVocab(null);
                 setEditingVocab(item);
                 setAddVocabOpen(true);
               }}
               onDeleteCustom={deleteCustomVocab}
               onOpenAddVocab={() => {
                 setEditingVocab(null);
+                setPrefillVocab(null);
                 setAddVocabOpen(true);
               }}
             />
           )}
 
-          {section === 'translator' && <TranslatorView allVocab={allVocab} />}
+          {section === 'translator' && (
+            <TranslatorView
+              allVocab={allVocab}
+              onAddToVocab={(prefill) => {
+                playSelect();
+                setEditingVocab(null);
+                setPrefillVocab(prefill);
+                setAddVocabOpen(true);
+              }}
+            />
+          )}
           {section === 'instructions' && <InstructionsView />}
           {section === 'orthografie' && <OrthografieView />}
           {section === 'links' && <LinksView />}
@@ -767,9 +780,11 @@ export default function App() {
         defaultChapterId={activeChapter.id}
         existingVocab={allVocab}
         editingItem={editingVocab}
+        prefillItem={prefillVocab}
         onClose={() => {
           setAddVocabOpen(false);
           setEditingVocab(null);
+          setPrefillVocab(null);
         }}
         onAdd={addCustomVocab}
         onUpdate={updateCustomVocab}

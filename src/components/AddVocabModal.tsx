@@ -25,6 +25,7 @@ interface AddVocabModalProps {
   defaultChapterId: string;
   existingVocab: VocabItem[];
   editingItem?: VocabItem | null;
+  prefillItem?: Partial<VocabItem> | null;
   onClose: () => void;
   onAdd: (item: VocabItem) => void;
   onUpdate?: (item: VocabItem) => void;
@@ -38,6 +39,7 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
   defaultChapterId,
   existingVocab,
   editingItem = null,
+  prefillItem = null,
   onClose,
   onAdd,
   onUpdate,
@@ -60,7 +62,7 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
 
   const isEditing = Boolean(editingItem);
 
-  // Sync form fields whenever modal opens or switches between add/edit
+  // Sync form fields whenever modal opens or switches between add/prefill/edit
   useEffect(() => {
     if (!open) return;
     if (editingItem) {
@@ -73,6 +75,18 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
       setPos(editingItem.pos);
       setExampleLu(editingItem.exampleLu || '');
       setExampleEn(editingItem.exampleEn || '');
+      setAssistNote(null);
+      setShowAccents(false);
+    } else if (prefillItem) {
+      setLu(prefillItem.lu || '');
+      setArticle(prefillItem.article || '');
+      setGender(prefillItem.gender || '');
+      setIpa(prefillItem.ipa || '');
+      setEn(prefillItem.en || '');
+      setChapterId(prefillItem.chapterId || defaultChapterId);
+      setPos(prefillItem.pos || 'noun');
+      setExampleLu(prefillItem.exampleLu || '');
+      setExampleEn(prefillItem.exampleEn || '');
       setAssistNote(null);
       setShowAccents(false);
     } else {
@@ -88,7 +102,7 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
       setAssistNote(null);
       setShowAccents(false);
     }
-  }, [open, editingItem, defaultChapterId]);
+  }, [open, editingItem, prefillItem, defaultChapterId]);
 
   const duplicate = useMemo(
     () =>

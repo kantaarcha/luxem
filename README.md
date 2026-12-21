@@ -1,8 +1,12 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.1.57)
+# Luxem A1 — Personal Study Companion (PATCH 1.1.6)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.1.57
+## What’s New in PATCH 1.1.6
+
+- **Add to Vocab directly from Translator (opens New Word modal):** Added a **`+ Add`** button on both the **LOD.lu Dictionary & Idioms** results and the **Word-by-word LOD.lu breakdown** in `TranslatorView`. Clicking it opens the **Add Personal Word** modal pre-filled with the word, article, gender, POS, IPA, English meaning, and example sentence so you can review or edit anything before saving (with full duplicate checking).
+
+## Previous Highlights (PATCH 1.1.57)
 
 - **Fixed false substring matches in Translator (e.g., `op` → `Zopp`):** Replaced loose `.includes()` matching in `src/utils/lodTranslate.ts` with a strict Unicode word-boundary relevance scorer (`scoreMatch`: exact `100`, `/` variant `90`, whole-word `70`, prefix `40` only when length ≥ 4). Short words like `op`, `an`, `am`, `et`, `de` can **never** falsely match unrelated words containing those letters (`Zopp`, `Land`, `Samschdeg`, etc.). Results are sorted by score descending so exact matches always come first.
 - **Expanded A1 prepositions & function words:** Added `op`, `an`, `am`, `aus`, `zu`, `mat`, `fir`, `vun`, `bei`, `iwwer`, `ënner`, `nieft`, `tëscht`, pronouns, question words (`wéi`, `wat`, `wou`, `wéini`, `wien`, `firwat`), and core adverbs to `A1_BUILTIN_REF`.

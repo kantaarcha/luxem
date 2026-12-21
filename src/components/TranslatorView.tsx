@@ -8,6 +8,7 @@ import {
   Loader2,
   BookOpen,
   Keyboard,
+  Plus,
 } from 'lucide-react';
 import type { VocabItem } from '../types';
 import {
@@ -25,6 +26,18 @@ import { AbbrHint } from './AbbrHint';
 
 interface TranslatorViewProps {
   allVocab: VocabItem[];
+  onAddToVocab?: (prefill: Partial<VocabItem>) => void;
+}
+
+function mapPosForVocab(rawPos?: string): VocabItem['pos'] {
+  if (!rawPos) return 'noun';
+  const p = rawPos.toLowerCase();
+  if (p.includes('verb')) return 'verb';
+  if (p.includes('adj')) return 'adj';
+  if (p.includes('idiom') || p.includes('phrase')) return 'phrase';
+  if (p.includes('num')) return 'number';
+  if (p.includes('noun') || p.includes('subst') || p.includes('nom')) return 'noun';
+  return 'other';
 }
 
 const ACCENTS_LOWER = ['ä', 'ë', 'é', 'è', 'ê', 'à', 'â', 'ç', 'ô', 'ö', 'ü', '’'];
@@ -54,7 +67,10 @@ interface WordBreakdownItem {
   results: LodLookupResult[];
 }
 
-export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
+export const TranslatorView: React.FC<TranslatorViewProps> = ({
+  allVocab,
+  onAddToVocab,
+}) => {
   const [direction, setDirection] = useState<TranslateDirection>('lb-en');
   const [query, setQuery] = useState('');
   const [searchedQuery, setSearchedQuery] = useState<string | null>(null);
@@ -430,15 +446,40 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
                         </div>
 
                         {top?.source !== 'proper-noun' && (
-                          <a
-                            href={top?.lodUrl || getLodUrl(wb.term)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="ml-6 inline-flex shrink-0 items-center gap-0.5 self-start rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] sm:ml-0 sm:self-auto"
-                          >
-                            LOD
-                            <ExternalLink className="h-2.5 w-2.5" />
-                          </a>
+                          <div className="ml-6 flex shrink-0 items-center gap-1.5 self-start sm:ml-0 sm:self-auto">
+                            {onAddToVocab && !wb.loading && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  playSelect();
+                                  onAddToVocab({
+                                    lu: top?.lu || wb.term,
+                                    article: top?.article,
+                                    gender: top?.gender,
+                                    pos: mapPosForVocab(top?.pos),
+                                    ipa: top?.ipa,
+                                    en: top?.en || '',
+                                    exampleLu: top?.exampleLu,
+                                    exampleEn: top?.exampleEn,
+                                  });
+                                }}
+                                className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                                title="Open New Word modal pre-filled with this word"
+                              >
+                                <Plus className="h-3 w-3" />
+                                Add
+                              </button>
+                            )}
+                            <a
+                              href={top?.lodUrl || getLodUrl(wb.term)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                            >
+                              LOD
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </a>
+                          </div>
                         )}
                       </div>
                     );
@@ -553,6 +594,29 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({ allVocab }) => {
                                 <Copy className="h-3.5 w-3.5" />
                               )}
                             </button>
+                            {item.source !== 'proper-noun' && onAddToVocab && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  playSelect();
+                                  onAddToVocab({
+                                    lu: item.lu,
+                                    article: item.article,
+                                    gender: item.gender,
+                                    pos: mapPosForVocab(item.pos),
+                                    ipa: item.ipa,
+                                    en: item.en,
+                                    exampleLu: item.exampleLu,
+                                    exampleEn: item.exampleEn,
+                                  });
+                                }}
+                                className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                                title="Open New Word modal pre-filled with this word"
+                              >
+                                <Plus className="h-3 w-3" />
+                                Add
+                              </button>
+                            )}
                             {item.source !== 'proper-noun' && (
                               <a
                                 href={item.lodUrl}
