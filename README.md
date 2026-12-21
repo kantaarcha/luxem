@@ -1,8 +1,14 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.1.6)
+# Luxem A1 — Personal Study Companion (PATCH 1.1.65)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.1.6
+## What’s New in PATCH 1.1.65
+
+- **Real CORS-friendly Luxembourgish POS & definitions via Wiktionary API:** Added `fetchWiktionaryLb()` (`en.wiktionary.org/api/rest_v1/page/definition/...`) to **Auto-fill**, providing accurate **`partOfSpeech`** (`Noun`, `Verb`, `Adjective`, `Preposition`, `Adverb`, `Numeral`, `Phrase`, etc.) and clean English definitions even when `LOD.lu` API is blocked by browser CORS.
+- **Guaranteed bilingual example sentences (`exampleLu` + `exampleEn`) for ALL parts of speech:** Fixed `buildStarterExample()` which previously returned `{}` (empty) for `other`, `phrase`, and `number`. Every Auto-fill result now populates **both** a Luxembourgish sentence and an English translation.
+- **Auto-fill form polish:** Properly clears stale `gender` when resolved POS is non-noun, updates `en` when Auto-fill is clicked, and includes `wiktionary` in the green success banner.
+
+## Previous Highlights (PATCH 1.1.6)
 
 - **Add to Vocab directly from Translator (opens New Word modal):** Added a **`+ Add`** button on both the **LOD.lu Dictionary & Idioms** results and the **Word-by-word LOD.lu breakdown** in `TranslatorView`. Clicking it opens the **Add Personal Word** modal pre-filled with the word, article, gender, POS, IPA, English meaning, and example sentence so you can review or edit anything before saving (with full duplicate checking).
 

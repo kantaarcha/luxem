@@ -134,8 +134,9 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
       }
       if (suggestion.pos) setPos(suggestion.pos);
       if (suggestion.gender) setGender(suggestion.gender);
+      else if (suggestion.pos && suggestion.pos !== 'noun') setGender('');
       if (suggestion.ipa) setIpa(suggestion.ipa);
-      if (suggestion.en && !en.trim()) setEn(suggestion.en);
+      if (suggestion.en) setEn(suggestion.en);
       if (suggestion.exampleLu && !exampleLu.trim()) {
         setExampleLu(suggestion.exampleLu);
       }
@@ -315,6 +316,7 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
               className={`flex items-start justify-between gap-2 rounded-lg px-3 py-2 text-[11px] leading-snug ${
                 assistNote.source === 'lod-api' ||
                 assistNote.source === 'builtin-dict' ||
+                assistNote.source === 'wiktionary' ||
                 assistNote.source === 'live-translate'
                   ? 'bg-[var(--success-soft)] text-[var(--success)]'
                   : 'bg-[var(--accent-soft)] text-[var(--accent)]'

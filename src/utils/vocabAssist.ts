@@ -27,7 +27,7 @@ export interface VocabSuggestion {
   exampleLu?: string;
   exampleEn?: string;
   linkedAudioId?: string;
-  source: 'lod-api' | 'builtin-dict' | 'live-translate' | 'smart-estimate';
+  source: 'lod-api' | 'builtin-dict' | 'wiktionary' | 'live-translate' | 'smart-estimate';
   note: string;
 }
 
@@ -538,33 +538,52 @@ function buildStarterExample(
 ): { exampleLu?: string; exampleEn?: string } {
   const cleanWord = word.split('/')[0]?.trim() || word;
   if (!cleanWord) return {};
+  const shortEn = en
+    ? en
+        .replace(/^to\s+/i, '')
+        .split(/[;,/]/)[0]
+        .trim()
+    : undefined;
+
   if (pos === 'noun') {
     const art = article ? `${article}${article.endsWith('’') ? '' : ' '}` : '';
     return {
       exampleLu: `Dat ass ${art}${cleanWord}.`,
-      exampleEn: en ? `That is the ${en.split('/')[0].trim()}.` : undefined,
+      exampleEn: shortEn ? `That is the ${shortEn}.` : undefined,
     };
   }
   if (pos === 'verb') {
     const verbInf = resolveLemma(cleanWord) || cleanWord.toLowerCase();
-    const cleanEn = en
-      ? en
-          .replace(/^to\s+/i, '')
-          .split(/[;,/]/)[0]
-          .trim()
-      : undefined;
     return {
       exampleLu: `Mir ${verbInf} haut.`,
-      exampleEn: cleanEn ? `We ${cleanEn} today.` : undefined,
+      exampleEn: shortEn ? `We ${shortEn} today.` : undefined,
     };
   }
   if (pos === 'adj') {
     return {
       exampleLu: `Dat ass ganz ${cleanWord.toLowerCase()}.`,
-      exampleEn: en ? `That is very ${en.split(';')[0].split('/')[0].trim()}.` : undefined,
+      exampleEn: shortEn ? `That is very ${shortEn}.` : undefined,
     };
   }
-  return {};
+  if (pos === 'number') {
+    return {
+      exampleLu: `Ech hunn ${cleanWord.toLowerCase()} Bicher.`,
+      exampleEn: shortEn ? `I have ${shortEn} books.` : undefined,
+    };
+  }
+  if (pos === 'phrase') {
+    return {
+      exampleLu: `Mir soen: „${cleanWord}“`,
+      exampleEn: shortEn ? `We say: "${shortEn}"` : undefined,
+    };
+  }
+  // pos === 'other' (preposition, adverb, pronoun, conjunction, exclamation, etc.)
+  return {
+    exampleLu: `Mir benotzen d’Wuert „${cleanWord}“ an engem Saz.`,
+    exampleEn: shortEn
+      ? `We use the word "${cleanWord}" (${shortEn}) in a sentence.`
+      : undefined,
+  };
 }
 
 function analyzeWordHeuristics(raw: string): Omit<VocabSuggestion, 'source' | 'note'> {
@@ -669,11 +688,102 @@ function mapLodPos(rawPos: string | undefined): {
   return {};
 }
 
+function mapWiktionaryPos(rawPos: string | undefined): VocabItem['pos'] | undefined {
+  if (!rawPos) return undefined;
+  const p = rawPos.toLowerCase();
+  if (p.includes('noun') || p.includes('proper noun')) return 'noun';
+  if (p.includes('verb')) return 'verb';
+  if (p.includes('adjective') || p.includes('adj')) return 'adj';
+  if (p.includes('numeral') || p.includes('number')) return 'number';
+  if (p.includes('phrase') || p.includes('interjection') || p.includes('proverb')) {
+    return 'phrase';
+  }
+  if (
+    p.includes('preposition') ||
+    p.includes('adverb') ||
+    p.includes('conjunction') ||
+    p.includes('pronoun') ||
+    p.includes('article') ||
+    p.includes('particle')
+  ) {
+    return 'other';
+  }
+  return undefined;
+}
+
+function stripHtmlTags(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * CORS-friendly Wiktionary REST API lookup for real Luxembourgish (`lb`)
+ * part-of-speech and English definitions.
+ */
+async function fetchWiktionaryLb(
+  candidates: string[]
+): Promise<{ pos?: VocabItem['pos']; posLabel?: string; en?: string } | null> {
+  const tried = new Set<string>();
+  for (const raw of candidates) {
+    const term = raw.trim();
+    if (!term || tried.has(term)) continue;
+    tried.add(term);
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      const res = await fetch(
+        `https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(term)}`,
+        { signal: controller.signal }
+      );
+      clearTimeout(timer);
+      if (!res.ok) continue;
+      const data = (await res.json()) as Record<string, unknown>;
+      const lbEntries = Array.isArray(data?.lb) ? (data.lb as Array<Record<string, unknown>>) : [];
+      if (lbEntries.length === 0) continue;
+
+      const first = lbEntries[0];
+      const posLabel =
+        typeof first?.partOfSpeech === 'string' ? first.partOfSpeech.trim() : undefined;
+      const mappedPos = mapWiktionaryPos(posLabel);
+
+      const defs: string[] = [];
+      for (const entry of lbEntries.slice(0, 2)) {
+        const list = Array.isArray(entry?.definitions)
+          ? (entry.definitions as Array<Record<string, unknown>>)
+          : [];
+        for (const item of list.slice(0, 2)) {
+          if (typeof item?.definition === 'string') {
+            const clean = stripHtmlTags(item.definition);
+            if (clean && !defs.some((d) => d.toLowerCase() === clean.toLowerCase())) {
+              defs.push(clean);
+            }
+          }
+        }
+      }
+
+      if (mappedPos || defs.length > 0) {
+        return {
+          pos: mappedPos,
+          posLabel,
+          en: defs.length > 0 ? defs.slice(0, 2).join('; ') : undefined,
+        };
+      }
+    } catch {
+      // continue to next candidate
+    }
+  }
+  return null;
+}
+
 /**
  * CORS-friendly live Luxembourgish -> English text translation fallback
  * (text-only via Google Translate — ZERO TTS).
- * Guarantees Auto-fill always populates English meanings and translated example
- * sentences even when LOD.lu API is blocked by browser CORS.
  */
 async function fetchLiveLbToEn(text: string): Promise<string | undefined> {
   const q = text.trim();
@@ -692,7 +802,6 @@ async function fetchLiveLbToEn(text: string): Promise<string | undefined> {
       .join('')
       .trim();
     if (!translated) return undefined;
-    // Ignore echo-back identical untranslated strings for single words unless uppercase
     if (translated.toLowerCase() === q.toLowerCase()) return undefined;
     return translated;
   } catch {
@@ -737,8 +846,6 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
   }
 
   // 1) Bidirectional LOD Audio <-> Auto-fill Bridge
-  //    Reuse any verified LOD article ID from audio playback first, then exact-match
-  //    API search across morphological lemma candidates, then canonical slug IDs.
   const cachedAudioId = getCachedLodArticleId(rawInput);
   if (lemma && !lemma.includes(' ')) {
     const candidateIds: string[] = [];
@@ -819,15 +926,13 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
           lemma.toLowerCase() === 'lëtzebuergesch'
             ? `Filled from LOD.lu (${entryId}) — listed as adj. (“lëtzebuergesch”), also used as a noun for the language.`
             : fromAudioCache && finalEn
-              ? `Linked directly to LOD.lu audio (${entryId}) — filled POS, gender, IPA, meaning & example.`
-              : finalEn
-                ? `Filled from LOD.lu (${entryId}) — POS, gender, IPA, meaning & translated example.`
-                : `Filled POS/IPA from LOD.lu (${entryId}).`,
+              ? `Linked directly to LOD.lu audio (${entryId}) — POS (${finalPos}), IPA, meaning & bilingual example.`
+              : `Filled from LOD.lu (${entryId}) — POS (${finalPos}), IPA, meaning & bilingual example.`,
       };
     }
   }
 
-  // 2) Built-in LOD-aligned A1 dictionary (handles Fro, Kapitel, Cours, Lëtzebuergesch, etc.)
+  // 2) Built-in LOD-aligned A1 dictionary (instant offline accuracy)
   if (builtin) {
     const generatedEx = buildStarterExample(
       builtin.lu ?? rawInput,
@@ -845,52 +950,83 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
       note:
         lemma.toLowerCase() === 'lëtzebuergesch'
           ? 'LOD.lu lists lëtzebuergesch as adj. (also used as a noun when referring to the language).'
-          : 'Filled from built-in A1 LOD-aligned dictionary (POS, gender, IPA, meaning & example).',
+          : `Filled from A1 LOD-aligned dictionary — POS (${builtin.pos}), IPA, meaning & bilingual example.`,
     };
   }
 
-  // 3) Live CORS-friendly translation fallback when LOD.lu API is blocked/unavailable in browser
-  //    Translates BOTH the word/lemma AND the starter example sentence into English!
+  // 3) Wiktionary Luxembourgish (`lb`) REST API (CORS-friendly real partOfSpeech + EN definition!)
+  const wiktCandidates = [
+    heuristics.lu ?? rawInput.trim(),
+    lemma,
+    rawInput.trim().toLowerCase(),
+  ].filter((v): v is string => Boolean(v && !v.includes(' ')));
+
+  const wikt = wiktCandidates.length > 0 ? await fetchWiktionaryLb(wiktCandidates) : null;
+  const resolvedPos: VocabItem['pos'] = wikt?.pos ?? heuristics.pos ?? 'other';
   const lookupText =
-    heuristics.pos === 'verb' && lemma && !lemma.includes(' ')
+    resolvedPos === 'verb' && lemma && !lemma.includes(' ')
       ? lemma
       : rawInput.trim();
-  const liveEnRaw = await fetchLiveLbToEn(lookupText);
-  const liveEn =
-    liveEnRaw && heuristics.pos === 'verb' && !/^to\s+/i.test(liveEnRaw)
-      ? `to ${liveEnRaw.toLowerCase()}`
-      : liveEnRaw;
+
+  let finalEn = wikt?.en;
+  if (!finalEn) {
+    const liveEnRaw = await fetchLiveLbToEn(lookupText);
+    finalEn =
+      liveEnRaw && resolvedPos === 'verb' && !/^to\s+/i.test(liveEnRaw)
+        ? `to ${liveEnRaw.toLowerCase()}`
+        : liveEnRaw;
+  }
 
   const generatedEx = buildStarterExample(
     heuristics.lu ?? rawInput,
-    heuristics.pos,
-    heuristics.article,
-    liveEn
+    resolvedPos,
+    resolvedPos === 'noun' ? heuristics.article : undefined,
+    finalEn
   );
   let exampleEn = generatedEx.exampleEn;
   if (generatedEx.exampleLu && !exampleEn) {
     exampleEn = await fetchLiveLbToEn(generatedEx.exampleLu);
   }
 
-  if (liveEn) {
+  if (wikt) {
+    const posSummary = wikt.posLabel ? `${wikt.posLabel} → ${resolvedPos}` : resolvedPos;
     return {
       ...heuristics,
-      en: liveEn,
+      pos: resolvedPos,
+      gender: resolvedPos === 'noun' ? heuristics.gender : undefined,
+      article: resolvedPos === 'noun' ? heuristics.article : undefined,
+      en: finalEn,
+      exampleLu: generatedEx.exampleLu,
+      exampleEn,
+      linkedAudioId: cachedAudioId,
+      source: 'wiktionary',
+      note: cachedAudioId
+        ? `LOD.lu audio (${cachedAudioId}) + Wiktionary LB — POS (${posSummary}), meaning & bilingual example.`
+        : `Filled via Wiktionary LB — POS (${posSummary}), IPA, meaning & bilingual example.`,
+    };
+  }
+
+  // 4) Live CORS-friendly translation fallback when LOD API & Wiktionary don't have the word
+  if (finalEn) {
+    return {
+      ...heuristics,
+      pos: resolvedPos,
+      en: finalEn,
       exampleLu: generatedEx.exampleLu,
       exampleEn,
       linkedAudioId: cachedAudioId,
       source: 'live-translate',
       note: cachedAudioId
-        ? `LOD.lu audio verified (${cachedAudioId}); LOD API blocked CORS so English meaning & example were filled via live translate.`
-        : `Filled POS (${heuristics.pos}), IPA, English meaning & translated example (live translate fallback; LOD API unreachable in browser).`,
+        ? `LOD.lu audio (${cachedAudioId}) + live translate — POS (${resolvedPos}), meaning & bilingual example.`
+        : `Filled via live translate — POS (${resolvedPos}), IPA, meaning & bilingual example.`,
     };
   }
 
-  // 4) Offline fallback (no internet at all)
+  // 5) Offline fallback (no internet at all)
   return {
     ...heuristics,
     ...generatedEx,
     source: 'smart-estimate',
-    note: 'Offline estimate — could not reach LOD.lu API or Google Translate right now.',
+    note: 'Offline estimate — could not reach LOD.lu API, Wiktionary, or Google Translate right now.',
   };
 }
