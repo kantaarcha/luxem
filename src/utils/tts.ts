@@ -1,13 +1,14 @@
-// Strict LOD.lu Native Luxembourgish Audio & Article Helper (PATCH 1.0.6)
+// Strict LOD.lu Native Luxembourgish Audio & Article Helper (PATCH 1.1.0)
 // - ZERO Web Speech API (`speechSynthesis` completely removed)
 // - ZERO Google Translate TTS (`translate_tts` completely removed)
 // - Uses the exact official LOD.lu article URL format:
 //     https://lod.lu/artikel/{LOD_ID}?lemma={encodeURIComponent(lemma)}
 //   e.g. https://lod.lu/artikel/ENTSCHELLEGEN1?lemma=entsch%C3%ABllegen
-// - Resolves inflected/conjugated forms (noun/verb/adjective) to base dictionary lemmas
-//   and retries smart lemma candidates & homonym IDs (1, 2, 3) when needed.
-// - Splits slash-separated variants (`jo / neen`, `Bus / Tram / Zuch`) and short
-//   2-3 word entries into individual terms and plays LOD.lu recordings sequentially.
+// - Reinforced Luxembourgish morphological lemma resolver:
+//   handles irregular plurals (e.g. Wierder -> Wuert, Bicher -> Buch, Haiser -> Haus,
+//   Länner -> Land, Deeg -> Dag, Zich -> Zuch), umlaut/diphthong reverse-mutations,
+//   conjugated verb forms, imperatives, and adjective endings.
+// - ALWAYS reads every word in multi-word phrases & `/` variants sequentially.
 
 let activeAudio: HTMLAudioElement | null = null;
 let stopRequested = false;
@@ -15,11 +16,86 @@ const lodUrlCache = new Map<string, string | null>();
 const lodIdCache = new Map<string, string>();
 
 /**
- * Known mappings from inflected/imperative/phrase forms in A1 lessons
- * to their official LOD.lu base dictionary lemma (lowercase).
+ * Curated mappings from inflected, conjugated, imperative, and irregular plural forms
+ * directly to their official LOD.lu base dictionary lemma (lowercase).
  */
 const LOD_LEMMA_MAP: Record<string, string> = {
-  // Greetings & Chapter 1
+  // === Irregular & Common Plurals -> Singular Lemmas ===
+  wierder: 'wuert',
+  bicher: 'buch',
+  haiser: 'haus',
+  kanner: 'kand',
+  kinder: 'kand',
+  männer: 'mann',
+  fraen: 'fra',
+  deeg: 'dag',
+  sätz: 'saz',
+  biller: 'bild',
+  dierfer: 'duerf',
+  gäert: 'gaart',
+  plazen: 'plaz',
+  stied: 'stad',
+  sproochen: 'sprooch',
+  froen: 'fro',
+  äntwerten: 'äntwert',
+  lücken: 'lück',
+  texter: 'text',
+  exercicer: 'exercice',
+  dialoger: 'dialog',
+  nimm: 'numm',
+  bridder: 'brudder',
+  briddere: 'brudder',
+  schwësteren: 'schwëster',
+  frënn: 'frënd',
+  zänn: 'zant',
+  féiss: 'fouss',
+  hänn: 'hand',
+  äerm: 'aarm',
+  beem: 'bam',
+  blieder: 'blat',
+  dëscher: 'dësch',
+  still: 'stull',
+  fënsteren: 'fënster',
+  dieren: 'dier',
+  kleeder: 'kleed',
+  äppel: 'apel',
+  stëfter: 'stëft',
+  briefer: 'bréif',
+  statiounen: 'statioun',
+  minuten: 'minutt',
+  minutten: 'minutt',
+  stonnen: 'stonn',
+  joren: 'joer',
+  méint: 'mount',
+  wochen: 'woch',
+  länner: 'land',
+  nummeren: 'nummer',
+  verben: 'verb',
+  adjektiver: 'adjektiv',
+  optiounen: 'optioun',
+  informatiounen: 'informatioun',
+  reiefollegen: 'reiefolleg',
+  busser: 'bus',
+  zich: 'zuch',
+  fligeren: 'fliger',
+  glieser: 'glas',
+  tassen: 'tass',
+  telleren: 'teller',
+  gäscht: 'gaascht',
+  dokteren: 'dokter',
+  studenten: 'student',
+  proffen: 'proff',
+  aueren: 'auer',
+  wunnengen: 'wunneng',
+  rechnungen: 'rechnung',
+  adressen: 'adress',
+  familljen: 'famill',
+  kichenen: 'kichen',
+  zëmmeren: 'zëmmer',
+  spadséiergäng: 'spadséiergang',
+  gedrénks: 'gedrénks',
+
+  // === Greetings & Core Verbs (Conjugated / Imperative -> Infinitive) ===
   entschëllegt: 'entschëllegen',
   entschellegt: 'entschëllegen',
   entschëllegen: 'entschëllegen',
@@ -30,49 +106,47 @@ const LOD_LEMMA_MAP: Record<string, string> = {
   heescht: 'heeschen',
   kënns: 'kommen',
   kënnt: 'kommen',
+  kommen: 'kommen',
   schwätzt: 'schwätzen',
   schwatzen: 'schwätzen',
+  schwätz: 'schwätzen',
   sinn: 'sinn',
   bass: 'sinn',
   ass: 'sinn',
   sidd: 'sinn',
-  // Chapter 2
   hunn: 'hunn',
   hues: 'hunn',
   huet: 'hunn',
   hutt: 'hunn',
   wunnt: 'wunnen',
   schafft: 'schaffen',
-  // Chapter 3
   iesst: 'iessen',
+  iessen: 'iessen',
   drénkt: 'drénken',
+  drénken: 'drénken',
   kascht: 'kaschten',
-  // Chapter 4
   stinn: 'opstoen',
   steet: 'opstoen',
   geet: 'goen',
   ginn: 'goen',
   gitt: 'goen',
-  // Chapter 5
   reent: 'reenen',
   schéngt: 'schéngen',
   spadséieren: 'spadséieren',
-  // Chapter 6
   lénks: 'lénks',
   riets: 'riets',
   riichtaus: 'riichtaus',
-  // Textbook Instruction commands (imperatives -> infinitive lemmas)
+
+  // === Textbook Instruction Commands (Imperative -> Infinitive) ===
   lauschtert: 'lauschteren',
   liest: 'liesen',
   schreift: 'schreiwen',
   notéiert: 'notéieren',
   kräizt: 'ukräizen',
-  'kräizt un': 'ukräizen',
   verbënnt: 'verbannen',
   ergänzt: 'ergänzen',
   sicht: 'sichen',
   wielt: 'auswielen',
-  'wielt aus': 'auswielen',
   sortéiert: 'sortéieren',
   ënnersträicht: 'ënnersträichen',
   markéiert: 'markéieren',
@@ -81,6 +155,9 @@ const LOD_LEMMA_MAP: Record<string, string> = {
   vergläicht: 'vergläichen',
   spillt: 'spillen',
   sammelt: 'sammelen',
+  bestellen: 'bestellen',
+  bestellt: 'bestellen',
+
   // Keep single-word mappings only so multi-word phrases are ALWAYS read word-by-word
 };
 
@@ -106,7 +183,7 @@ function toLodSlug(word: string): string {
 
 /**
  * Generates an official LOD.lu article ID from a lemma.
- * Example: "entschëllegen" -> "ENTSCHELLEGEN1"
+ * Example: "entschëllegen" -> "ENTSCHELLEGEN1", "Wuert" -> "WUERT1"
  */
 export function toLodArticleId(lemma: string): string {
   const slug = toLodSlug(lemma);
@@ -124,46 +201,123 @@ export function resolveLemma(raw: string): string {
 }
 
 /**
+ * Applies Luxembourgish reverse-umlaut & reverse-diphthong rules to a stem
+ * to recover singular dictionary forms (e.g. "wierd" -> "wuert", "hais" -> "haus", "länn" -> "land").
+ */
+function reverseStemMutations(stem: string): string[] {
+  const out = new Set<string>();
+  const s = stem.toLowerCase();
+
+  // Reverse diphthong / vowel mutations common in Luxembourgish plurals
+  const mutations: Array<[RegExp, string[]]> = [
+    [/ie/g, ['ue', 'ou', 'o', 'u', 'é']],
+    [/äi/g, ['au', 'a']],
+    [/ai/g, ['au', 'a']],
+    [/éi/g, ['ou', 'o', 'u']],
+    [/ä/g, ['a']],
+    [/ë/g, ['u', 'o', 'a']],
+    [/i/g, ['u']],
+    [/e/g, ['a', 'o']],
+  ];
+
+  for (const [pattern, replacements] of mutations) {
+    if (pattern.test(s)) {
+      for (const rep of replacements) {
+        const mutated = s.replace(pattern, rep);
+        if (mutated !== s && mutated.length >= 2) {
+          out.add(mutated);
+          // Final devoicing recovery (d <-> t)
+          if (mutated.endsWith('d')) out.add(`${mutated.slice(0, -1)}t`);
+          if (mutated.endsWith('t')) out.add(`${mutated.slice(0, -1)}d`);
+        }
+      }
+    }
+  }
+
+  // Collapse doubled trailing consonant (e.g. "länn" -> "län", "minutt" -> "minut")
+  if (/(.)\1$/.test(s)) {
+    out.add(s.slice(0, -1));
+  }
+
+  return Array.from(out);
+}
+
+/**
  * Generates smart fallback lemma candidates when an exact lookup fails
- * (handles inflected nouns, verbs, and adjectives).
+ * (handles irregular plurals, umlaut/diphthong shifts, verb conjugations, and adjective endings).
  */
 export function generateLemmaCandidates(raw: string): string[] {
   const cleaned = cleanSingleTerm(raw).toLowerCase();
   if (!cleaned) return [];
 
   const set = new Set<string>();
-  const mapped = LOD_LEMMA_MAP[cleaned];
-  if (mapped) set.add(mapped);
-  set.add(cleaned);
+  const add = (candidate: string) => {
+    const c = candidate.trim().toLowerCase();
+    if (c.length >= 2) set.add(c);
+  };
 
-  // Verb imperatives / 3rd-person singular ending in -t or -st -> try infinitive -en
+  // 1. Direct curated mapping first (highest priority!)
+  const mapped = LOD_LEMMA_MAP[cleaned];
+  if (mapped) add(mapped);
+  add(cleaned);
+
+  // 2. Verb imperatives / conjugations (-st, -t) -> infinitive -en
   if (cleaned.length > 3 && cleaned.endsWith('st')) {
     const stem = cleaned.slice(0, -2);
-    set.add(`${stem}en`);
-    set.add(stem);
+    add(`${stem}en`);
+    add(stem);
   } else if (cleaned.length > 3 && cleaned.endsWith('t')) {
     const stem = cleaned.slice(0, -1);
-    set.add(`${stem}en`);
-    set.add(`${stem}n`);
-    // Common consonant alternation in Luxembourgish: f -> w (schreift -> schreiwen)
-    if (stem.endsWith('f')) {
-      set.add(`${stem.slice(0, -1)}wen`);
-    }
-    set.add(stem);
+    add(`${stem}en`);
+    add(`${stem}n`);
+    if (stem.endsWith('f')) add(`${stem.slice(0, -1)}wen`); // schreift -> schreiwen
+    if (stem.endsWith('s')) add(`${stem.slice(0, -1)}sen`);
+    add(stem);
   }
 
-  // Plural nouns ending in -en / -er / -s -> try singular base
-  if (cleaned.length > 4 && cleaned.endsWith('en')) {
-    set.add(cleaned.slice(0, -2));
+  // 3. Plural nouns & inflected adjectives (-er, -en, -ere, -e, -n, -s)
+  const stemsToMutate: string[] = [cleaned];
+  if (cleaned.length > 4 && cleaned.endsWith('ere')) {
+    const stem = cleaned.slice(0, -3);
+    add(stem);
+    stemsToMutate.push(stem);
   }
   if (cleaned.length > 4 && cleaned.endsWith('er')) {
-    set.add(cleaned.slice(0, -2));
+    const stem = cleaned.slice(0, -2);
+    add(stem);
+    add(`${stem}e`);
+    stemsToMutate.push(stem);
+  }
+  if (cleaned.length > 4 && cleaned.endsWith('en')) {
+    const stem = cleaned.slice(0, -2);
+    add(stem);
+    add(`${stem}e`);
+    stemsToMutate.push(stem);
+  }
+  if (cleaned.length > 3 && cleaned.endsWith('e')) {
+    const stem = cleaned.slice(0, -1);
+    add(stem);
+    stemsToMutate.push(stem);
+  }
+  if (cleaned.length > 3 && cleaned.endsWith('n')) {
+    const stem = cleaned.slice(0, -1);
+    add(stem);
+    stemsToMutate.push(stem);
   }
   if (cleaned.length > 3 && cleaned.endsWith('s')) {
-    set.add(cleaned.slice(0, -1));
+    const stem = cleaned.slice(0, -1);
+    add(stem);
+    stemsToMutate.push(stem);
   }
 
-  return Array.from(set).filter((c) => c.length > 0);
+  // 4. Reverse umlaut / diphthong mutations on stripped stems (e.g. wierd -> wuert)
+  for (const stem of stemsToMutate) {
+    for (const mutated of reverseStemMutations(stem)) {
+      add(mutated);
+    }
+  }
+
+  return Array.from(set);
 }
 
 /**
@@ -171,6 +325,7 @@ export function generateLemmaCandidates(raw: string): string[] {
  *   https://lod.lu/artikel/{LOD_ID}?lemma={encodeURIComponent(lemma)}
  * Example:
  *   getLodUrl('Entschëllegt') -> "https://lod.lu/artikel/ENTSCHELLEGEN1?lemma=entsch%C3%ABllegen"
+ *   getLodUrl('Wierder')      -> "https://lod.lu/artikel/WUERT1?lemma=wuert"
  */
 export function getLodUrl(term: string, explicitArticleId?: string): string {
   const firstPart = term.split('/')[0] ?? term;
@@ -208,14 +363,14 @@ export function splitTermsForLod(rawText: string): string[] {
   if (trimmed.includes('/')) {
     return trimmed
       .split('/')
-      .flatMap((part) => {
-        const words = part
-          .replace(/^(d’|d'|den|de|eng|een|e)\s+/i, '')
+      .flatMap((part) =>
+        part
+          .replace(/^(d’|d')\s*/i, '')
+          .replace(/^(den|de|eng|een|e)\s+/i, '')
           .split(/\s+/)
           .map((w) => cleanSingleTerm(w))
-          .filter((w) => w.length > 0);
-        return words;
-      });
+          .filter((w) => w.length > 0)
+      );
   }
 
   return trimmed
@@ -249,7 +404,7 @@ function tryPlayAudioUrl(url: string): Promise<boolean> {
       resolve(ok);
     };
 
-    const loadTimer = setTimeout(() => finish(false), 3200);
+    const loadTimer = setTimeout(() => finish(false), 3000);
     let maxTimer: ReturnType<typeof setTimeout> | undefined;
 
     audio.onended = () => finish(true);
@@ -286,8 +441,12 @@ async function queryLodApiIds(lemma: string): Promise<string[]> {
         : Array.isArray(data?.entries)
           ? data.entries
           : [];
-    const ids: string[] = [];
-    for (const item of items.slice(0, 4)) {
+
+    const exactIds: string[] = [];
+    const otherIds: string[] = [];
+    const targetLower = lemma.toLowerCase();
+
+    for (const item of items.slice(0, 6)) {
       const rec = item as Record<string, unknown>;
       const id =
         typeof rec.id === 'string'
@@ -297,12 +456,25 @@ async function queryLodApiIds(lemma: string): Promise<string[]> {
             : typeof rec.slug === 'string'
               ? rec.slug
               : null;
-      if (id) ids.push(id.toUpperCase());
+      if (!id) continue;
+      const itemWord =
+        typeof rec.word === 'string'
+          ? rec.word
+          : typeof rec.lemma === 'string'
+            ? rec.lemma
+            : '';
+      if (itemWord.toLowerCase() === targetLower) {
+        exactIds.push(id.toUpperCase());
+      } else {
+        otherIds.push(id.toUpperCase());
+      }
     }
-    if (ids[0]) {
-      lodIdCache.set(lemma.toLowerCase(), ids[0]);
+
+    const ordered = [...exactIds, ...otherIds].slice(0, 4);
+    if (ordered[0]) {
+      lodIdCache.set(targetLower, ordered[0]);
     }
-    return ids;
+    return ordered;
   } catch {
     return [];
   }
@@ -317,8 +489,8 @@ async function resolveLodAudioUrls(rawTerm: string): Promise<string[]> {
   const lemmaCandidates = generateLemmaCandidates(rawTerm);
   const urls: string[] = [];
 
-  // 1) Query LOD API with each lemma candidate (starting from base mapped lemma)
-  for (const lemma of lemmaCandidates.slice(0, 3)) {
+  // 1) Query LOD API with top candidate lemmas (exact match preferred)
+  for (const lemma of lemmaCandidates.slice(0, 4)) {
     const apiIds = await queryLodApiIds(lemma);
     for (const id of apiIds) {
       const lower = id.toLowerCase();
@@ -329,11 +501,12 @@ async function resolveLodAudioUrls(rawTerm: string): Promise<string[]> {
   }
 
   // 2) Official LOD open-data lemma audio paths using candidate slugs & homonym indices (1, 2, 3)
-  for (const lemma of lemmaCandidates.slice(0, 3)) {
+  for (const lemma of lemmaCandidates.slice(0, 5)) {
     const slug = toLodSlug(lemma);
     if (!slug) continue;
     urls.push(`https://lod.lu/uploads/AAC/${slug}1.m4a`);
     urls.push(`https://lod.lu/uploads/AAC/${slug}2.m4a`);
+    urls.push(`https://lod.lu/uploads/AAC/${slug}3.m4a`);
     urls.push(`https://lod.lu/uploads/AAC/${slug}.m4a`);
     urls.push(`https://lod.lu/uploads/OGG/${slug}1.ogg`);
     urls.push(`https://lod.lu/uploads/OGG/${slug}2.ogg`);

@@ -1,8 +1,14 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.0.9)
+# Luxem A1 — Personal Study Companion (PATCH 1.1.0)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.0.9
+## What’s New in PATCH 1.1.0
+
+- **Reinforced `LOD.lu` plural & lemma resolver (`src/utils/tts.ts`):** Added 60+ irregular Luxembourgish plural-to-singular mappings (e.g., **`Wierder` → `Wuert`**, `Bicher` → `Buch`, `Haiser` → `Haus`, `Länner` → `Land`, `Deeg` → `Dag`, `Zich` → `Zuch`, `Sätz` → `Saz`, `Féiss` → `Fouss`) plus reverse-umlaut & reverse-diphthong stem mutation rules (`ie ↔ ue/ou/u`, `ä ↔ a`, `äi ↔ au`, final devoicing `d ↔ t`) for unknown words.
+- **Exact-match LOD API preference & homonym indices:** Prefers exact lemma matches from `lod.lu/api/en/search` and checks homonym audio files `1`, `2`, and `3`.
+- **Smart lemma-aware duplicate check:** `findDuplicateVocab` now compares resolved lemmas so adding `Wierder` warns if `Wuert` is already in your word list.
+
+## Previous Highlights (PATCH 1.0.9)
 
 - **Duplicate word detection in Add Word:** Typing a word that already exists (ignoring case, articles like `de/den/d’`, or `/` variants) shows a clear warning with its chapter and meaning and prevents adding duplicates.
 - **Upgraded `LOD.lu` Auto-fill (IPA & English meaning):** Expanded `LOD.lu` Public API parsing (`ipa`, `phonetic`, `translations.en`, `meanings`, `senses`, `examples`), added a curated built-in A1 LOD-aligned reference dictionary (`Buch`, `léieren`, `frou`, days of the week, numbers, food, etc.), and refined the offline IPA estimator so learners can fill both IPA and English meaning even when unsure.

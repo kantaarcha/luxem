@@ -35,15 +35,22 @@ export function findDuplicateVocab(
   existingVocab: VocabItem[]
 ): VocabItem | null {
   const target = normalizeForDuplicateCheck(inputLu);
+  const targetLemma = resolveLemma(inputLu);
   if (!target) return null;
 
   for (const item of existingVocab) {
     const itemNorm = normalizeForDuplicateCheck(item.lu);
-    if (itemNorm === target) return item;
+    const itemLemma = resolveLemma(item.lu);
+    if (itemNorm === target || (targetLemma && itemLemma === targetLemma)) {
+      return item;
+    }
 
     if (item.lu.includes('/')) {
       const parts = item.lu.split('/').map((p) => normalizeForDuplicateCheck(p));
-      if (parts.includes(target)) return item;
+      const partLemmas = item.lu.split('/').map((p) => resolveLemma(p));
+      if (parts.includes(target) || (targetLemma && partLemmas.includes(targetLemma))) {
+        return item;
+      }
     }
   }
   return null;
@@ -58,6 +65,7 @@ const A1_BUILTIN_REF: Record<
   Omit<VocabSuggestion, 'source' | 'note'>
 > = {
   buch: { lu: 'Buch', article: 'd’', gender: 'n', pos: 'noun', ipa: '/buːx/', en: 'book' },
+  wuert: { lu: 'Wuert', article: 'd’', gender: 'n', pos: 'noun', ipa: '/vuɐt/', en: 'word (pl. Wierder)' },
   auto: { lu: 'Auto', article: 'den', gender: 'm', pos: 'noun', ipa: '/ˈɑʊto/', en: 'car' },
   haus: { lu: 'Haus', article: 'd’', gender: 'n', pos: 'noun', ipa: '/hɑʊs/', en: 'house' },
   stad: { lu: 'Stad', article: 'd’', gender: 'f', pos: 'noun', ipa: '/ʃtaːt/', en: 'city / town' },
