@@ -171,7 +171,7 @@ export function cleanSingleTerm(raw: string): string {
     .trim();
 }
 
-function toLodSlug(word: string): string {
+export function toLodSlug(word: string): string {
   return word
     .toLowerCase()
     .replace(/ä/g, 'a')
@@ -191,6 +191,64 @@ export function toLodArticleId(lemma: string): string {
   const slug = toLodSlug(lemma);
   if (!slug) return '';
   return `${slug.toUpperCase()}1`;
+}
+
+/**
+ * Extracts a LOD.lu article ID from a verified audio URL.
+ * Example: "https://lod.lu/uploads/AAC/wuert1.m4a" -> "WUERT1"
+ */
+export function extractLodIdFromAudioUrl(url: string): string | undefined {
+  const match = url.match(/\/(?:AAC|OGG)\/([a-z0-9]+)\.(?:m4a|ogg)(?:\?|$)/i);
+  return match?.[1] ? match[1].toUpperCase() : undefined;
+}
+
+/**
+ * Returns a verified LOD.lu article ID previously discovered by audio playback
+ * or Auto-fill/dictionary lookup (checking exact term + lemma candidates).
+ */
+export function getCachedLodArticleId(rawTerm: string): string | undefined {
+  const cleaned = cleanSingleTerm(rawTerm).toLowerCase();
+  if (!cleaned) return undefined;
+
+  const directId = lodIdCache.get(cleaned);
+  if (directId) return directId;
+
+  const directUrl = lodUrlCache.get(cleaned);
+  if (directUrl) {
+    const id = extractLodIdFromAudioUrl(directUrl);
+    if (id) {
+      lodIdCache.set(cleaned, id);
+      return id;
+    }
+  }
+
+  for (const candidate of generateLemmaCandidates(rawTerm)) {
+    const cid = lodIdCache.get(candidate);
+    if (cid) return cid;
+    const curl = lodUrlCache.get(candidate);
+    if (curl) {
+      const id = extractLodIdFromAudioUrl(curl);
+      if (id) {
+        lodIdCache.set(candidate, id);
+        return id;
+      }
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Stores a verified LOD.lu article ID in the shared cache so both audio playback
+ * and Auto-fill reuse it immediately without redundant searches.
+ */
+export function setCachedLodArticleId(rawTerm: string, articleId: string): void {
+  const cleaned = cleanSingleTerm(rawTerm).toLowerCase();
+  const id = articleId.trim().toUpperCase();
+  if (!cleaned || !id) return;
+  lodIdCache.set(cleaned, id);
+  const lemma = resolveLemma(rawTerm);
+  if (lemma) lodIdCache.set(lemma, id);
 }
 
 /**
@@ -440,7 +498,7 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function queryLodApiIds(lemma: string): Promise<string[]> {
+export async function queryLodApiIds(lemma: string): Promise<string[]> {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2200);
@@ -574,6 +632,10 @@ export async function speakLuxembourgish(
       const ok = await tryPlayAudioUrl(url);
       if (ok) {
         lodUrlCache.set(cleanSingleTerm(term).toLowerCase(), url);
+        const verifiedId = extractLodIdFromAudioUrl(url);
+        if (verifiedId) {
+          setCachedLodArticleId(term, verifiedId);
+        }
         played = true;
         break;
       }

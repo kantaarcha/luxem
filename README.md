@@ -1,8 +1,12 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.1.4)
+# Luxem A1 — Personal Study Companion (PATCH 1.1.5)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.1.4
+## What’s New in PATCH 1.1.5
+
+- **Bidirectional `LOD.lu` Audio ↔ Auto-fill bridge:** `src/utils/tts.ts` and `src/utils/vocabAssist.ts` now share verified `LOD.lu` article IDs (`getCachedLodArticleId` / `setCachedLodArticleId` / `extractLodIdFromAudioUrl`). Whenever a word’s native audio plays on `LOD.lu`, its exact article ID (e.g., `FRO1`, `WUERT1`, `COURS1`) is reused immediately by **Auto-fill** to fetch `/api/en/entry/{ID}` directly — and vice versa. Auto-fill also reuses `generateLemmaCandidates`, exact-match `queryLodApiIds`, and canonical slug IDs (`{slug}1`, `{slug}2`, `{slug}3`).
+
+## Previous Highlights (PATCH 1.1.4)
 
 - **Collapsible accent bars:** Special accented characters (`ä ë é è ê à â ç ô ö ü ’` and uppercase) are now hidden behind a compact **`Accents (ä ë é …)`** toggle in **Translator**, **Typing mode**, and **Add/Edit Word**.
 - **Proper noun skipping:** Names and countries (e.g., `Alex`, `Paul`, `Thailand`) are skipped from `LOD.lu` lookup in both Translator and Auto-fill.

@@ -1,11 +1,19 @@
 import type { VocabItem } from '../types';
-import { cleanSingleTerm, resolveLemma } from './tts';
+import {
+  cleanSingleTerm,
+  generateLemmaCandidates,
+  getCachedLodArticleId,
+  queryLodApiIds,
+  resolveLemma,
+  setCachedLodArticleId,
+  toLodArticleId,
+  toLodSlug,
+} from './tts';
 import {
   extractLodEnglishMeanings,
   extractLodExample,
   extractLodIpa,
   extractLodPosRaw,
-  extractString,
   isProperNounToken,
 } from './lodHelpers';
 
@@ -18,6 +26,7 @@ export interface VocabSuggestion {
   en?: string;
   exampleLu?: string;
   exampleEn?: string;
+  linkedAudioId?: string;
   source: 'lod-api' | 'builtin-dict' | 'smart-estimate';
   note: string;
 }
@@ -566,6 +575,25 @@ function mapLodPos(rawPos: string | undefined): {
   return {};
 }
 
+async function fetchLodEntryById(
+  entryId: string
+): Promise<Record<string, unknown> | null> {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3000);
+    const res = await fetch(
+      `https://lod.lu/api/en/entry/${encodeURIComponent(entryId)}`,
+      { signal: ctrl.signal }
+    );
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function suggestVocabDetails(rawInput: string): Promise<VocabSuggestion> {
   const heuristics = analyzeWordHeuristics(rawInput);
   const lemma = resolveLemma(rawInput.split('/')[0] ?? rawInput);
@@ -583,80 +611,90 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
     };
   }
 
-  // 1) Try official LOD.lu Public API with deep extraction
+  // 1) Bidirectional LOD Audio <-> Auto-fill Bridge
+  //    Reuse any verified LOD article ID from audio playback first, then exact-match
+  //    API search across morphological lemma candidates, then canonical slug IDs.
   if (lemma && !lemma.includes(' ')) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3200);
-      const res = await fetch(
-        `https://lod.lu/api/en/search?query=${encodeURIComponent(lemma)}`,
-        { signal: controller.signal }
-      );
-      clearTimeout(timer);
-
-      if (res.ok) {
-        const data = await res.json();
-        const items: unknown[] = Array.isArray(data)
-          ? data
-          : Array.isArray(data?.results)
-            ? data.results
-            : Array.isArray(data?.entries)
-              ? data.entries
-              : [];
-
-        const first = items[0] as Record<string, unknown> | undefined;
-        const entryId =
-          extractString(first?.id) || extractString(first?.lod_id);
-
-        if (entryId) {
-          const detailCtrl = new AbortController();
-          const detailTimer = setTimeout(() => detailCtrl.abort(), 3200);
-          const detailRes = await fetch(
-            `https://lod.lu/api/en/entry/${encodeURIComponent(entryId)}`,
-            { signal: detailCtrl.signal }
-          );
-          clearTimeout(detailTimer);
-
-          if (detailRes.ok) {
-            const entry = (await detailRes.json()) as Record<string, unknown>;
-            const mapped = mapLodPos(extractLodPosRaw(entry));
-            const ipaFromApi = extractLodIpa(entry);
-            const enFromApi = extractLodEnglishMeanings(entry);
-            const ex = extractLodExample(entry);
-
-            const finalPos = mapped.pos ?? builtin?.pos ?? heuristics.pos;
-            const finalArt = mapped.article ?? builtin?.article ?? heuristics.article;
-            const finalEn = enFromApi || builtin?.en;
-            const generatedEx = buildStarterExample(
-              builtin?.lu ?? heuristics.lu ?? rawInput,
-              finalPos,
-              finalArt,
-              finalEn
-            );
-
-            return {
-              ...heuristics,
-              ...builtin,
-              pos: finalPos,
-              gender: mapped.gender ?? builtin?.gender ?? heuristics.gender,
-              article: finalArt,
-              ipa: ipaFromApi || builtin?.ipa || heuristics.ipa,
-              en: finalEn,
-              exampleLu: ex.exampleLu || builtin?.exampleLu || generatedEx.exampleLu,
-              exampleEn: ex.exampleEn || builtin?.exampleEn || generatedEx.exampleEn,
-              source: 'lod-api',
-              note:
-                lemma.toLowerCase() === 'lëtzebuergesch'
-                  ? 'Filled from LOD.lu — listed as adj. (“lëtzebuergesch”), also used as a noun for the language.'
-                  : finalEn
-                    ? 'Filled directly from LOD.lu (POS, gender, IPA, meaning & example).'
-                    : 'Filled POS/IPA from LOD.lu — please double-check the English meaning.',
-            };
-          }
-        }
+    const candidateIds: string[] = [];
+    const seenIds = new Set<string>();
+    const addId = (id: string | undefined) => {
+      if (!id) return;
+      const upper = id.trim().toUpperCase();
+      if (upper && !seenIds.has(upper)) {
+        seenIds.add(upper);
+        candidateIds.push(upper);
       }
-    } catch {
-      // Offline or CORS blocked — continue to built-in LOD-aligned dictionary
+    };
+
+    // (a) Highest priority: verified LOD ID from audio cache / previous lookup
+    const cachedAudioId = getCachedLodArticleId(rawInput);
+    addId(cachedAudioId);
+
+    // (b) Exact-match LOD API search across morphological lemma candidates
+    const lemmaCandidates = generateLemmaCandidates(rawInput);
+    if (candidateIds.length === 0) {
+      for (const cand of lemmaCandidates.slice(0, 4)) {
+        const apiIds = await queryLodApiIds(cand);
+        for (const id of apiIds) addId(id);
+        if (apiIds.length > 0) break;
+      }
+    }
+
+    // (c) Canonical open-data slug IDs (e.g. FRO1, KAPITEL1, COURS1, WUERT1, ...2, ...3)
+    for (const cand of lemmaCandidates.slice(0, 3)) {
+      const slug = toLodSlug(cand);
+      if (!slug) continue;
+      addId(toLodArticleId(cand));
+      addId(`${slug}2`);
+      addId(`${slug}3`);
+    }
+
+    // Try fetching the first valid entry from LOD.lu
+    for (const entryId of candidateIds.slice(0, 6)) {
+      const entry = await fetchLodEntryById(entryId);
+      if (!entry) continue;
+
+      // Share verified ID back with audio resolver so <SpeakButton /> hits it instantly
+      setCachedLodArticleId(rawInput, entryId);
+
+      const mapped = mapLodPos(extractLodPosRaw(entry));
+      const ipaFromApi = extractLodIpa(entry);
+      const enFromApi = extractLodEnglishMeanings(entry);
+      const ex = extractLodExample(entry);
+
+      const finalPos = mapped.pos ?? builtin?.pos ?? heuristics.pos;
+      const finalArt = mapped.article ?? builtin?.article ?? heuristics.article;
+      const finalEn = enFromApi || builtin?.en;
+      const generatedEx = buildStarterExample(
+        builtin?.lu ?? heuristics.lu ?? rawInput,
+        finalPos,
+        finalArt,
+        finalEn
+      );
+
+      const fromAudioCache = Boolean(cachedAudioId && entryId === cachedAudioId);
+
+      return {
+        ...heuristics,
+        ...builtin,
+        pos: finalPos,
+        gender: mapped.gender ?? builtin?.gender ?? heuristics.gender,
+        article: finalArt,
+        ipa: ipaFromApi || builtin?.ipa || heuristics.ipa,
+        en: finalEn,
+        exampleLu: ex.exampleLu || builtin?.exampleLu || generatedEx.exampleLu,
+        exampleEn: ex.exampleEn || builtin?.exampleEn || generatedEx.exampleEn,
+        linkedAudioId: entryId,
+        source: 'lod-api',
+        note:
+          lemma.toLowerCase() === 'lëtzebuergesch'
+            ? `Filled from LOD.lu (${entryId}) — listed as adj. (“lëtzebuergesch”), also used as a noun for the language.`
+            : fromAudioCache && finalEn
+              ? `Linked directly to LOD.lu audio (${entryId}) — filled POS, gender, IPA, meaning & example.`
+              : finalEn
+                ? `Filled directly from LOD.lu (${entryId}) — POS, gender, IPA, meaning & example.`
+                : `Filled POS/IPA from LOD.lu (${entryId}) — please double-check the English meaning.`,
+      };
     }
   }
 
