@@ -19,6 +19,8 @@ import {
   ExternalLink,
   X,
   GraduationCap,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { CHAPTERS, SDL_LINKS } from './data/a1/chapters';
 import { BUILTIN_VOCAB } from './data/a1/vocab';
@@ -31,6 +33,7 @@ import {
   loadStudyState,
   saveStudyState,
 } from './utils/storage';
+import { playClick, playEasy, playOpen, setSfxEnabled } from './utils/sfx';
 import { HomeOverview } from './components/HomeOverview';
 import { VocabView } from './components/VocabView';
 import { InstructionsView, OrthografieView } from './components/ReferenceViews';
@@ -78,6 +81,10 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', state.theme);
   }, [state.theme]);
+
+  useEffect(() => {
+    setSfxEnabled(state.soundEnabled !== false);
+  }, [state.soundEnabled]);
 
   // Global '?' shortcut to toggle Instruction Decoder
   useEffect(() => {
@@ -141,21 +148,25 @@ export default function App() {
   }, [searchQuery, allVocab]);
 
   const openChapter = (chapterId: string) => {
+    playClick();
     setActiveChapterId(chapterId);
     setSection('chapter');
     setState((prev) => ({ ...prev, lastChapterId: chapterId }));
   };
 
   const toggleChapterComplete = (chapterId: string) => {
+    const current = getChapterProgress(state, chapterId);
+    if (!current.completed) playEasy();
+    else playClick();
     setState((prev) => {
-      const current = getChapterProgress(prev, chapterId);
+      const prevProg = getChapterProgress(prev, chapterId);
       return {
         ...prev,
         progress: {
           ...prev.progress,
           [chapterId]: {
-            ...current,
-            completed: !current.completed,
+            ...prevProg,
+            completed: !prevProg.completed,
             updatedAt: Date.now(),
           },
         },
@@ -263,17 +274,22 @@ export default function App() {
           </button>
 
           <button
-            onClick={() => setSection('overview')}
+            onClick={() => {
+              playClick();
+              setSection('overview');
+            }}
             className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-left"
           >
-            <span className="font-display text-2xl font-bold tracking-tight text-[var(--accent)]">
-              Luxem
-            </span>
+            <img
+              src="/logo.png"
+              alt="Luxem"
+              className="h-6 w-auto select-none object-contain"
+            />
             <span className="rounded-md bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-[var(--accent)]">
               A1
             </span>
             <span className="hidden text-[10px] font-medium text-[var(--ink-muted)] sm:inline">
-              v1.0.65
+              v1.0.7
             </span>
           </button>
         </div>
@@ -394,7 +410,27 @@ export default function App() {
         {/* Right: Quick utilities */}
         <div className="flex shrink-0 items-center gap-1">
           <button
-            onClick={cycleTheme}
+            onClick={() => {
+              const next = state.soundEnabled === false;
+              setSfxEnabled(next);
+              if (next) playClick();
+              setState((prev) => ({ ...prev, soundEnabled: next }));
+            }}
+            className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+            title={state.soundEnabled === false ? 'UI sounds: Off' : 'UI sounds: On'}
+          >
+            {state.soundEnabled === false ? (
+              <VolumeX className="h-4 w-4 opacity-60" />
+            ) : (
+              <Volume2 className="h-4 w-4" />
+            )}
+          </button>
+
+          <button
+            onClick={() => {
+              playClick();
+              cycleTheme();
+            }}
             className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
             title={`Theme: ${state.theme} (click to switch)`}
           >
@@ -408,7 +444,10 @@ export default function App() {
           </button>
 
           <button
-            onClick={() => exportStudyBackup(state)}
+            onClick={() => {
+              playClick();
+              exportStudyBackup(state);
+            }}
             className="hidden h-9 w-9 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] sm:flex"
             title="Export backup (JSON)"
           >
@@ -416,7 +455,10 @@ export default function App() {
           </button>
 
           <button
-            onClick={() => backupInputRef.current?.click()}
+            onClick={() => {
+              playClick();
+              backupInputRef.current?.click();
+            }}
             className="hidden h-9 w-9 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] sm:flex"
             title="Import backup (JSON)"
           >
@@ -424,7 +466,10 @@ export default function App() {
           </button>
 
           <button
-            onClick={() => setTutorialOpen(true)}
+            onClick={() => {
+              playOpen();
+              setTutorialOpen(true);
+            }}
             className="flex h-9 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-surface)]/80 px-2.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--accent)]"
             title="Open how-to tutorial"
           >
@@ -433,7 +478,10 @@ export default function App() {
           </button>
 
           <button
-            onClick={() => setInstructionDrawerOpen(true)}
+            onClick={() => {
+              playOpen();
+              setInstructionDrawerOpen(true);
+            }}
             className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
             title="Instruction Decoder (?)"
           >
@@ -449,7 +497,10 @@ export default function App() {
           <aside className="flex w-60 shrink-0 flex-col overflow-y-auto px-1 py-1">
             {/* Primary Compose-style button */}
             <button
-              onClick={() => setAddVocabOpen(true)}
+              onClick={() => {
+                playOpen();
+                setAddVocabOpen(true);
+              }}
               className="mb-3 flex items-center gap-2.5 self-start rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3 text-sm font-medium text-[var(--ink-primary)] shadow-xs transition hover:shadow-md"
             >
               <Plus className="h-4 w-4 text-[var(--accent)]" />
@@ -459,7 +510,10 @@ export default function App() {
             {/* Primary Nav */}
             <nav className="space-y-0.5">
               <button
-                onClick={() => setSection('overview')}
+                onClick={() => {
+                  playClick();
+                  setSection('overview');
+                }}
                 className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
                   section === 'overview'
                     ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
@@ -471,7 +525,10 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => setSection('vocab')}
+                onClick={() => {
+                  playClick();
+                  setSection('vocab');
+                }}
                 className={`flex w-full items-center justify-between gap-3 rounded-full px-3.5 py-2 text-sm transition ${
                   section === 'vocab'
                     ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
@@ -486,7 +543,10 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => setSection('instructions')}
+                onClick={() => {
+                  playClick();
+                  setSection('instructions');
+                }}
                 className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
                   section === 'instructions'
                     ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
@@ -498,7 +558,10 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => setSection('orthografie')}
+                onClick={() => {
+                  playClick();
+                  setSection('orthografie');
+                }}
                 className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
                   section === 'orthografie'
                     ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'

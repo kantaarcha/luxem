@@ -14,6 +14,14 @@ import {
 import { CHAPTERS } from '../data/a1/chapters';
 import type { FlashcardRating, VocabItem } from '../types';
 import { getLodUrl } from '../utils/tts';
+import {
+  playAgain,
+  playClick,
+  playEasy,
+  playFlip,
+  playGood,
+  playShuffle,
+} from '../utils/sfx';
 import { SpeakButton } from './SpeakButton';
 import { AbbrHint } from './AbbrHint';
 
@@ -52,7 +60,6 @@ export const VocabView: React.FC<VocabViewProps> = ({
       );
     });
     if (shuffleSeed === 0) return list;
-    // Deterministic Fisher-Yates shuffle per seed
     const arr = [...list];
     let s = shuffleSeed;
     for (let i = arr.length - 1; i > 0; i--) {
@@ -73,11 +80,14 @@ export const VocabView: React.FC<VocabViewProps> = ({
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
       if (e.code === 'Space') {
         e.preventDefault();
+        playFlip();
         setFlipped((f) => !f);
       } else if (e.key === 'ArrowRight') {
+        playClick();
         setFlipped(false);
         setCardIndex((i) => i + 1);
       } else if (e.key === 'ArrowLeft') {
+        playClick();
         setFlipped(false);
         setCardIndex((i) => Math.max(0, i - 1));
       }
@@ -85,6 +95,15 @@ export const VocabView: React.FC<VocabViewProps> = ({
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [mode]);
+
+  const handleRate = (id: string, rating: FlashcardRating) => {
+    if (rating === 'again') playAgain();
+    else if (rating === 'good') playGood();
+    else playEasy();
+    onRate(id, rating);
+    setFlipped(false);
+    setCardIndex((i) => i + 1);
+  };
 
   const ratingLabel = (r?: FlashcardRating) => {
     if (r === 'easy')
@@ -113,7 +132,10 @@ export const VocabView: React.FC<VocabViewProps> = ({
           <div className="flex items-center gap-2">
             <div className="flex rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5">
               <button
-                onClick={() => setMode('table')}
+                onClick={() => {
+                  playClick();
+                  setMode('table');
+                }}
                 className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
                   mode === 'table'
                     ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs'
@@ -125,6 +147,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
               </button>
               <button
                 onClick={() => {
+                  playClick();
                   setMode('flashcard');
                   setFlipped(false);
                 }}
@@ -165,6 +188,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
           <select
             value={chapterFilter}
             onChange={(e) => {
+              playClick();
               setChapterFilter(e.target.value);
               setCardIndex(0);
               setFlipped(false);
@@ -181,6 +205,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
 
           <button
             onClick={() => {
+              playClick();
               setAgainOnly((a) => !a);
               setCardIndex(0);
             }}
@@ -196,6 +221,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
           {mode === 'flashcard' && (
             <button
               onClick={() => {
+                playShuffle();
                 setShuffleSeed(Date.now());
                 setCardIndex(0);
                 setFlipped(false);
@@ -284,7 +310,10 @@ export const VocabView: React.FC<VocabViewProps> = ({
                           </a>
                           {v.isCustom && (
                             <button
-                              onClick={() => onDeleteCustom(v.id)}
+                              onClick={() => {
+                                playClick();
+                                onDeleteCustom(v.id);
+                              }}
                               className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                               title="Delete word"
                             >
@@ -314,11 +343,17 @@ export const VocabView: React.FC<VocabViewProps> = ({
                 <div
                   role="button"
                   tabIndex={0}
-                  onClick={() => setFlipped((f) => !f)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') setFlipped((f) => !f);
+                  onClick={() => {
+                    playFlip();
+                    setFlipped((f) => !f);
                   }}
-                  className="flex min-h-[260px] w-full cursor-pointer flex-col items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-8 text-center shadow-xs transition hover:border-[var(--accent)]/40"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      playFlip();
+                      setFlipped((f) => !f);
+                    }
+                  }}
+                  className="flex min-h-[260px] w-full cursor-pointer flex-col items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-8 text-center shadow-xs transition hover:border-[var(--accent)]/40 active:scale-[0.99]"
                 >
                   {!flipped ? (
                     <>
@@ -396,6 +431,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <button
                     onClick={() => {
+                      playClick();
                       setFlipped(false);
                       setCardIndex((i) => (i - 1 + filtered.length) % filtered.length);
                     }}
@@ -406,32 +442,20 @@ export const VocabView: React.FC<VocabViewProps> = ({
 
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => {
-                        onRate(activeCard.id, 'again');
-                        setFlipped(false);
-                        setCardIndex((i) => i + 1);
-                      }}
-                      className="rounded-full border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-1.5 text-xs font-medium text-[var(--danger)]"
+                      onClick={() => handleRate(activeCard.id, 'again')}
+                      className="rounded-full border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-1.5 text-xs font-medium text-[var(--danger)] transition active:scale-95"
                     >
                       Again
                     </button>
                     <button
-                      onClick={() => {
-                        onRate(activeCard.id, 'good');
-                        setFlipped(false);
-                        setCardIndex((i) => i + 1);
-                      }}
-                      className="rounded-full border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-4 py-1.5 text-xs font-medium text-[var(--accent)]"
+                      onClick={() => handleRate(activeCard.id, 'good')}
+                      className="rounded-full border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-4 py-1.5 text-xs font-medium text-[var(--accent)] transition active:scale-95"
                     >
                       Good
                     </button>
                     <button
-                      onClick={() => {
-                        onRate(activeCard.id, 'easy');
-                        setFlipped(false);
-                        setCardIndex((i) => i + 1);
-                      }}
-                      className="rounded-full border border-[var(--success)]/30 bg-[var(--success-soft)] px-4 py-1.5 text-xs font-medium text-[var(--success)]"
+                      onClick={() => handleRate(activeCard.id, 'easy')}
+                      className="rounded-full border border-[var(--success)]/30 bg-[var(--success-soft)] px-4 py-1.5 text-xs font-medium text-[var(--success)] transition active:scale-95"
                     >
                       Easy
                     </button>
@@ -439,6 +463,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
 
                   <button
                     onClick={() => {
+                      playClick();
                       setFlipped(false);
                       setCardIndex((i) => i + 1);
                     }}

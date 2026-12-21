@@ -71,6 +71,7 @@ export interface ChapterProgress {
 export interface StudyState {
   version: number;
   theme: ThemeMode;
+  soundEnabled?: boolean;
   lastChapterId: string | null;
   progress: Record<string, ChapterProgress>;
   customVocab: VocabItem[];

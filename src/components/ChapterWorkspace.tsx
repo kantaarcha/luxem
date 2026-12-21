@@ -19,6 +19,7 @@ import { PdfPane } from './PdfPane';
 import { AudioBar } from './AudioBar';
 import { SpeakButton } from './SpeakButton';
 import { AbbrHint } from './AbbrHint';
+import { playClick } from '../utils/sfx';
 
 type CompanionTab = 'vocab' | 'grammar' | 'notes' | 'links';
 
@@ -208,7 +209,10 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
               ).map((t) => (
                 <button
                   key={t.id}
-                  onClick={() => setTab(t.id)}
+                  onClick={() => {
+                    playClick();
+                    setTab(t.id);
+                  }}
                   className={`relative px-3 py-2.5 text-xs font-medium transition ${
                     tab === t.id
                       ? 'text-[var(--accent)]'
