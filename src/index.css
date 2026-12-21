@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+:root {
+  /* Fonts */
+  --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --font-latin: 'Source Sans 3', system-ui, -apple-system, sans-serif;
+  --font-thai: 'IBM Plex Sans Thai', 'Source Sans 3', sans-serif;
+
+  /* Warm Academic / Workspace Light Theme */
+  --bg-chrome: #F3F1EC;       /* Office outer frame (like Gmail sidebar/header) */
+  --bg-canvas: #FAF9F6;       /* Warm paper fallback */
+  --bg-surface: #FFFFFF;      /* Main rounded workspace sheet */
+  --bg-subtle: #F7F5F0;       /* Hover / secondary block */
+  --bg-active: #E8EEF3;       /* Active nav pill (soft slate blue) */
+
+  --border: #E4E1DA;
+  --border-strong: #D3CEC3;
+
+  --ink-primary: #1F2328;
+  --ink-secondary: #4D5560;
+  --ink-muted: #6C7480;
+
+  --accent: #1B3A57;          /* Deep Slate Navy */
+  --accent-hover: #142D44;
+  --accent-soft: #E8EEF3;
+
+  --danger: #B83B37;          /* Muted Luxembourgish Red */
+  --danger-soft: #F9ECEC;
+
+  --success: #2E6B5A;         /* Calm Sage */
+  --success-soft: #E8F3EF;
+
+  --warning: #9C6A1D;
+  --warning-soft: #FAF2E1;
+
+  --radius-sheet: 16px;
+  --radius-card: 12px;
+  --radius-pill: 9999px;
+}
+
+[data-theme='sepia'] {
+  --bg-chrome: #EAE2D3;
+  --bg-canvas: #F3ECE0;
+  --bg-surface: #FBF7EF;
+  --bg-subtle: #EFE7D8;
+  --bg-active: #E0D8C8;
+  --border: #DCD2BF;
+  --border-strong: #C9BCAA;
+  --ink-primary: #2D261E;
+  --ink-secondary: #564B3E;
+  --ink-muted: #766959;
+  --accent: #2C4659;
+  --accent-hover: #213646;
+  --accent-soft: #DCE3E7;
+}
+
+[data-theme='dark'] {
+  --bg-chrome: #16191D;
+  --bg-canvas: #1A1E23;
+  --bg-surface: #20252B;
+  --bg-subtle: #272D35;
+  --bg-active: #273747;
+  --border: #313842;
+  --border-strong: #3E4754;
+  --ink-primary: #ECEAE4;
+  --ink-secondary: #BCC2CA;
+  --ink-muted: #8E97A4;
+  --accent: #7FB0DC;
+  --accent-hover: #9BC3E6;
+  --accent-soft: #253647;
+  --danger: #E07A76;
+  --danger-soft: #3A2524;
+  --success: #6EB59E;
+  --success-soft: #1F342E;
+  --warning: #E0B263;
+  --warning-soft: #362C1B;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    background-color: var(--bg-chrome);
+    color: var(--ink-primary);
+    font-family: var(--font-latin), var(--font-thai);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Thai readability rule */
+  :lang(th),
+  .font-thai {
+    font-family: var(--font-thai);
+    line-height: 1.75;
+  }
+
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-latin {
+    font-family: var(--font-latin);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Subtle custom scrollbars for Office Workspace feel */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--ink-muted);
+  }
+}
