@@ -1,8 +1,13 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.0.45)
+# Luxem A1 — Personal Study Companion (PATCH 1.0.47)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.0.45
+## What’s New in PATCH 1.0.47
+
+- **Removed Web Speech API & Google Translate TTS completely:** Zero English voice fallback anywhere in the app. If a recording isn't available from `LOD.lu`, playback stays silent and shows direct links instead.
+- **Multi-word & `/` sequential LOD.lu lookup:** Entries with `/` (e.g., `jo / neen`, `Bus / Tram / Zuch`) or 2–3 words are split and played sequentially from `LOD.lu` with live `1/3` progress indicators and per-word `LOD:` fallback links.
+
+## Previous Highlights (PATCH 1.0.45)
 
 - **Native Luxembourgish audio from `LOD.lu`:** Single-word speaker clicks now stream authentic human recordings directly from the official open dictionary (`https://lod.lu/uploads/AAC/<id>.m4a` / `.ogg`, resolving IDs via `lod.lu/api/en/search` when CORS permits and caching in memory).
 - **Zero English fallback:** Falls back strictly to `lb`/`de` Web Speech API voices or Google Translate `tl=de`, and displays a subtle source tag (`Native LOD.lu` / `DE approx`) after playback.

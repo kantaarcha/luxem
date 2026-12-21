@@ -40,13 +40,13 @@ const STEPS = [
   },
   {
     icon: Volume2,
-    eyebrow: 'Step 3 of 5 · Native & AI Speaker',
-    title: 'Authentic Luxembourgish pronunciation',
-    body: 'The speaker button first plays authentic human Luxembourgish audio from LOD.lu (the official national dictionary). For full sentences, it falls back strictly to German (de) — never English.',
+    eyebrow: 'Step 3 of 5 · Native LOD.lu Audio',
+    title: 'Authentic Luxembourgish audio only',
+    body: 'Browser and Google Translate voices have been removed completely so you will never hear an English voice. The speaker plays real human recordings from LOD.lu — including multi-word and slash (/) variants in sequence.',
     tips: [
-      'A tiny label appears after playback showing whether you heard “Native LOD.lu” or “DE approx”.',
-      'If your browser blocks inline audio, click “LOD” or “AI (LB)” (ZLS Sproochmaschinn.lu — official Luxembourgish AI voice).',
-      'Hover or click any “?” badge (M, F, N, IPA, V2) — tooltips float cleanly above every frame.',
+      'For entries like “jo / neen” or “Bus / Tram / Zuch”, each word plays one after another automatically.',
+      'If a word has no inline audio available, it stays silent and shows direct “LOD: word” links.',
+      'For full sentences (> 3 words), click “AI (LB)” to open ZLS Sproochmaschinn.lu.',
     ],
   },
   {

@@ -1,31 +1,19 @@
-// Authentic Luxembourgish Audio Helper (PATCH 1.0.45)
-// Priority chain — NEVER uses an English voice:
-// 1. Official LOD.lu (Lëtzebuerger Online Dictionnaire) human native audio
-//    via https://lod.lu/uploads/AAC/<id>.m4a (and .ogg fallback).
-//    Also queries https://lod.lu/api/en/search when CORS permits.
-// 2. Native Web Speech API strictly if an `lb` or `de` voice is installed.
-// 3. Google Translate TTS strictly with `tl=de` (German approximation).
-// 4. Direct backup links: LOD.lu (native human) & Sproochmaschinn.lu (official AI TTS).
+// Strict LOD.lu Native Luxembourgish Audio Player (PATCH 1.0.47)
+// - ZERO Web Speech API (`speechSynthesis` completely removed)
+// - ZERO Google Translate TTS (`translate_tts` completely removed)
+// - NEVER plays English voice under any circumstance.
+// - Splits slash-separated variants (`jo / neen`, `Bus / Tram / Zuch`) and
+//   short 2-3 word entries into individual terms and plays LOD.lu recordings sequentially.
+// - If a term has no playable LOD.lu audio, stays silent and returns missingTerms
+//   so the UI can show direct per-term LOD.lu and Sproochmaschinn.lu links.
 
 let activeAudio: HTMLAudioElement | null = null;
+let stopRequested = false;
 const lodUrlCache = new Map<string, string | null>();
 
-export function getGoogleTranslateUrl(text: string): string {
-  const cleaned = text.replace(/\s*\/\s*/g, ', ').replace(/\s+/g, ' ').trim();
-  return `https://translate.google.com/?sl=de&tl=en&text=${encodeURIComponent(cleaned)}&op=translate`;
-}
-
-export function getGoogleTtsDeUrl(
-  text: string,
-  client: 'tw-ob' | 'gtx' = 'tw-ob'
-): string {
-  const cleaned = text.replace(/\s*\/\s*/g, ', ').replace(/\s+/g, ' ').trim();
-  return `https://translate.google.com/translate_tts?ie=UTF-8&tl=de&client=${client}&q=${encodeURIComponent(cleaned)}`;
-}
-
-export function getLodUrl(text: string): string {
-  const firstTerm = extractHeadword(text);
-  return `https://lod.lu/en/?q=${encodeURIComponent(firstTerm)}`;
+export function getLodUrl(term: string): string {
+  const cleaned = cleanSingleTerm(term);
+  return `https://lod.lu/en/?q=${encodeURIComponent(cleaned)}`;
 }
 
 export function getSproochmaschinnUrl(): string {
@@ -33,28 +21,51 @@ export function getSproochmaschinnUrl(): string {
 }
 
 export function stopSpeaking(): void {
+  stopRequested = true;
   if (activeAudio) {
     activeAudio.pause();
     activeAudio.currentTime = 0;
     activeAudio = null;
   }
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    window.speechSynthesis.cancel();
-  }
 }
 
-export interface SpeakResult {
-  ok: boolean;
-  source?: 'lod-native' | 'lb-webspeech' | 'de-webspeech' | 'de-google-tts';
-  error?: string;
-}
-
-function extractHeadword(text: string): string {
-  return text
-    .split('/')[0]
+export function cleanSingleTerm(raw: string): string {
+  return raw
     .replace(/^(d’|d'|den|de|eng|een|e)\s+/i, '')
     .replace(/[.?!,;:'"()]+/g, '')
     .trim();
+}
+
+/**
+ * Splits a Luxembourgish entry into lookup terms for LOD.lu:
+ * - If it contains `/` (e.g. "Bus / Tram / Zuch", "jo / neen"), split on `/` and keep up to 4 terms.
+ * - Else if it has 2–3 words (e.g. "et reent", "Kräizt un"), return each word sequentially.
+ * - Else return the single cleaned headword.
+ */
+export function splitTermsForLod(rawText: string): string[] {
+  const trimmed = rawText.trim();
+  if (!trimmed) return [];
+
+  if (trimmed.includes('/')) {
+    return trimmed
+      .split('/')
+      .map((part) => cleanSingleTerm(part))
+      .filter((part) => part.length > 0)
+      .slice(0, 4);
+  }
+
+  const words = trimmed
+    .replace(/^(d’|d'|den|de|eng|een|e)\s+/i, '')
+    .split(/\s+/)
+    .map((w) => cleanSingleTerm(w))
+    .filter((w) => w.length > 0);
+
+  if (words.length >= 1 && words.length <= 3) {
+    return words;
+  }
+
+  // Longer sentence (> 3 words): no single LOD lemma audio — return empty so caller opens Sproochmaschinn/LOD
+  return [];
 }
 
 function toLodSlug(word: string): string {
@@ -69,63 +80,64 @@ function toLodSlug(word: string): string {
     .replace(/[^a-z0-9]/g, '');
 }
 
-function tryPlayAudioUrl(url: string, rate = 1): Promise<boolean> {
+function tryPlayAudioUrl(url: string): Promise<boolean> {
   return new Promise((resolve) => {
+    if (stopRequested) {
+      resolve(false);
+      return;
+    }
+
     const audio = new Audio();
     audio.preload = 'auto';
     audio.src = url;
-    audio.playbackRate = rate;
     activeAudio = audio;
 
     let settled = false;
     const finish = (ok: boolean) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
-      if (!ok && activeAudio === audio) {
-        audio.pause();
+      clearTimeout(loadTimer);
+      clearTimeout(maxTimer);
+      if (activeAudio === audio) {
+        if (!ok) audio.pause();
         activeAudio = null;
       }
       resolve(ok);
     };
 
-    const timer = setTimeout(() => finish(false), 4000);
+    const loadTimer = setTimeout(() => finish(false), 3500);
+    let maxTimer: ReturnType<typeof setTimeout> | undefined;
 
-    audio.onended = () => {
-      if (activeAudio === audio) activeAudio = null;
-      finish(true);
-    };
+    audio.onended = () => finish(true);
     audio.onerror = () => finish(false);
     audio.play().then(
       () => {
-        // Playing started — wait for onended, extend timeout generously
-        clearTimeout(timer);
-        setTimeout(() => finish(true), 15000);
+        clearTimeout(loadTimer);
+        maxTimer = setTimeout(() => finish(true), 12000);
       },
       () => finish(false)
     );
   });
 }
 
-async function resolveLodAudioUrls(rawText: string): Promise<string[]> {
-  const headword = extractHeadword(rawText);
-  if (!headword || headword.includes(' ')) {
-    // LOD lemma files are single words
-    return [];
-  }
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
-  const cached = lodUrlCache.get(headword.toLowerCase());
+async function resolveLodAudioUrls(term: string): Promise<string[]> {
+  const key = term.toLowerCase();
+  const cached = lodUrlCache.get(key);
   if (cached === null) return [];
   if (cached) return [cached];
 
   const candidates: string[] = [];
 
-  // 1) Try official LOD public API search to get exact entry ID (works when CORS allows)
+  // 1) Try official LOD public API search to get exact entry ID (when CORS allows)
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2200);
     const res = await fetch(
-      `https://lod.lu/api/en/search?query=${encodeURIComponent(headword)}`,
+      `https://lod.lu/api/en/search?query=${encodeURIComponent(term)}`,
       { signal: controller.signal }
     );
     clearTimeout(timer);
@@ -156,11 +168,11 @@ async function resolveLodAudioUrls(rawText: string): Promise<string[]> {
       }
     }
   } catch {
-    // CORS or network error — fall back to direct lemma URL guesses below
+    // CORS or network error — try direct LOD lemma file pattern below
   }
 
   // 2) Official LOD open-data lemma URL pattern: https://lod.lu/uploads/AAC/<id>.m4a
-  const slug = toLodSlug(headword);
+  const slug = toLodSlug(term);
   if (slug) {
     candidates.push(`https://lod.lu/uploads/AAC/${slug}1.m4a`);
     candidates.push(`https://lod.lu/uploads/AAC/${slug}.m4a`);
@@ -172,95 +184,67 @@ async function resolveLodAudioUrls(rawText: string): Promise<string[]> {
   return Array.from(new Set(candidates));
 }
 
-async function getVoicesAsync(): Promise<SpeechSynthesisVoice[]> {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
-  const existing = window.speechSynthesis.getVoices();
-  if (existing.length > 0) return existing;
-
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      resolve(window.speechSynthesis.getVoices());
-    };
-    window.speechSynthesis.addEventListener('voiceschanged', finish, { once: true });
-    setTimeout(finish, 700);
-  });
-}
-
-function pickStrictVoice(
-  voices: SpeechSynthesisVoice[]
-): { voice: SpeechSynthesisVoice; source: 'lb-webspeech' | 'de-webspeech' } | null {
-  // ONLY accept Luxembourgish (`lb`) or German (`de`). NEVER English.
-  const lb = voices.find((v) => v.lang.toLowerCase().startsWith('lb'));
-  if (lb) return { voice: lb, source: 'lb-webspeech' };
-
-  const deDE = voices.find((v) => v.lang.toLowerCase() === 'de-de');
-  if (deDE) return { voice: deDE, source: 'de-webspeech' };
-
-  const deAny = voices.find((v) => v.lang.toLowerCase().startsWith('de'));
-  if (deAny) return { voice: deAny, source: 'de-webspeech' };
-
-  return null;
+export interface SpeakResult {
+  ok: boolean;
+  source?: 'lod-native';
+  playedTerms: string[];
+  missingTerms: string[];
+  isLongSentence?: boolean;
 }
 
 export async function speakLuxembourgish(
   text: string,
-  rate = 0.92
+  onProgress?: (term: string, index: number, total: number) => void
 ): Promise<SpeakResult> {
-  const cleaned = text
-    .replace(/\s*\/\s*/g, ', ')
-    .replace(/d’/g, 'd ')
-    .replace(/d'/g, 'd ')
-    .trim();
-  if (!cleaned) return { ok: false, error: 'Nothing to speak' };
-
   stopSpeaking();
+  stopRequested = false;
 
-  // 1) REAL native Luxembourgish human audio from LOD.lu (for single-word lemmas)
-  const lodUrls = await resolveLodAudioUrls(text);
-  const headwordKey = extractHeadword(text).toLowerCase();
-  for (const url of lodUrls) {
-    const ok = await tryPlayAudioUrl(url, 1);
-    if (ok) {
-      if (headwordKey) lodUrlCache.set(headwordKey, url);
-      return { ok: true, source: 'lod-native' };
+  const terms = splitTermsForLod(text);
+  if (terms.length === 0) {
+    return {
+      ok: false,
+      playedTerms: [],
+      missingTerms: [],
+      isLongSentence: text.trim().split(/\s+/).length > 3,
+    };
+  }
+
+  const playedTerms: string[] = [];
+  const missingTerms: string[] = [];
+
+  for (let i = 0; i < terms.length; i++) {
+    if (stopRequested) break;
+    const term = terms[i];
+    onProgress?.(term, i + 1, terms.length);
+
+    const urls = await resolveLodAudioUrls(term);
+    let played = false;
+
+    for (const url of urls) {
+      if (stopRequested) break;
+      const ok = await tryPlayAudioUrl(url);
+      if (ok) {
+        lodUrlCache.set(term.toLowerCase(), url);
+        played = true;
+        break;
+      }
+    }
+
+    if (played) {
+      playedTerms.push(term);
+      if (i < terms.length - 1 && !stopRequested) {
+        await sleep(240);
+      }
+    } else if (!stopRequested) {
+      lodUrlCache.set(term.toLowerCase(), null);
+      missingTerms.push(term);
     }
   }
-  if (lodUrls.length > 0 && headwordKey) {
-    lodUrlCache.set(headwordKey, null);
-  }
 
-  // 2) Web Speech API — STRICTLY lb or de only (never English)
-  const voices = await getVoicesAsync();
-  const match = pickStrictVoice(voices);
-  if (match) {
-    const ok = await new Promise<boolean>((resolve) => {
-      try {
-        const utter = new SpeechSynthesisUtterance(cleaned);
-        utter.voice = match.voice;
-        utter.lang = match.source === 'lb-webspeech' ? match.voice.lang : 'de-DE';
-        utter.rate = rate;
-        utter.onend = () => resolve(true);
-        utter.onerror = () => resolve(false);
-        window.speechSynthesis.speak(utter);
-      } catch {
-        resolve(false);
-      }
-    });
-    if (ok) return { ok: true, source: match.source };
-  }
-
-  // 3) Google Translate TTS strictly German (`tl=de`)
-  for (const client of ['tw-ob', 'gtx'] as const) {
-    const ok = await tryPlayAudioUrl(getGoogleTtsDeUrl(cleaned, client), rate);
-    if (ok) return { ok: true, source: 'de-google-tts' };
-  }
-
-  // 4) Never play English fallback — show LOD.lu & Sproochmaschinn.lu links
   return {
-    ok: false,
-    error: 'No native or German voice available in browser. Open LOD.lu or Sproochmaschinn.lu.',
+    ok: playedTerms.length > 0,
+    source: playedTerms.length > 0 ? 'lod-native' : undefined,
+    playedTerms,
+    missingTerms,
   };
 }
