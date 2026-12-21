@@ -1,21 +1,23 @@
-// Luxembourgish pronunciation helper
-// Google Translate TTS does not ship a dedicated Luxembourgish (`lb`) voice.
+// Luxembourgish pronunciation helper (using German `de` as closest accent)
 // Strategy:
-// 1. Native Web Speech API if an `lb` voice is installed on the OS.
-// 2. Native Web Speech API with German (`de-DE` / `de`) — closest West Central
-//    Germanic accent for Luxembourgish consonants, `sch`, `ch`, `w`, `z`, and cadence.
-// 3. Google Translate TTS with `tl=de` as fallback stream.
-// Always pair with LOD.lu (official Luxembourgish dictionary) for native recordings.
+// 1. Wait briefly for Web Speech API voices to load (`voiceschanged`).
+// 2. If a German (`de-DE` / `de`) voice is available locally, speak strictly with `lang='de-DE'`.
+// 3. Otherwise stream Google Translate TTS strictly with `tl=de` (tries `tw-ob`, then `gtx`).
+// 4. Never fall back to English default voice.
 
 let activeAudio: HTMLAudioElement | null = null;
 
 export function getGoogleTranslateUrl(text: string): string {
-  return `https://translate.google.com/?sl=lb&tl=en&text=${encodeURIComponent(text)}&op=translate`;
+  const cleaned = text.replace(/\s*\/\s*/g, ', ').replace(/\s+/g, ' ').trim();
+  return `https://translate.google.com/?sl=de&tl=en&text=${encodeURIComponent(cleaned)}&op=translate`;
 }
 
-export function getGoogleTtsDeUrl(text: string): string {
+export function getGoogleTtsDeUrl(
+  text: string,
+  client: 'tw-ob' | 'gtx' = 'tw-ob'
+): string {
   const cleaned = text.replace(/\s*\/\s*/g, ', ').replace(/\s+/g, ' ').trim();
-  return `https://translate.google.com/translate_tts?ie=UTF-8&tl=de&client=tw-ob&q=${encodeURIComponent(cleaned)}`;
+  return `https://translate.google.com/translate_tts?ie=UTF-8&tl=de&client=${client}&q=${encodeURIComponent(cleaned)}`;
 }
 
 export function getLodUrl(text: string): string {
@@ -39,26 +41,58 @@ export function stopSpeaking(): void {
 
 export interface SpeakResult {
   ok: boolean;
-  source?: 'lb-native' | 'de-approx' | 'google-tts-de';
+  source?: 'lb-native' | 'de-webspeech' | 'de-google-tts';
   error?: string;
 }
 
-function findBestVoice(): { voice: SpeechSynthesisVoice; source: 'lb-native' | 'de-approx' } | null {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
-  const voices = window.speechSynthesis.getVoices();
-  if (!voices.length) return null;
+async function getVoicesAsync(): Promise<SpeechSynthesisVoice[]> {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  const existing = window.speechSynthesis.getVoices();
+  if (existing.length > 0) return existing;
 
-  const lbVoice = voices.find((v) => v.lang.toLowerCase().startsWith('lb'));
-  if (lbVoice) return { voice: lbVoice, source: 'lb-native' };
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve(window.speechSynthesis.getVoices());
+    };
+    window.speechSynthesis.addEventListener('voiceschanged', finish, { once: true });
+    setTimeout(finish, 600);
+  });
+}
 
-  // Prefer de-DE (or any German voice — closest widely supported accent to Luxembourgish)
-  const deExact = voices.find((v) => v.lang.toLowerCase() === 'de-de');
-  if (deExact) return { voice: deExact, source: 'de-approx' };
+function pickGermanOrLbVoice(
+  voices: SpeechSynthesisVoice[]
+): { voice: SpeechSynthesisVoice; source: 'lb-native' | 'de-webspeech' } | null {
+  const lb = voices.find((v) => v.lang.toLowerCase().startsWith('lb'));
+  if (lb) return { voice: lb, source: 'lb-native' };
+
+  const deDE = voices.find((v) => v.lang.toLowerCase() === 'de-de');
+  if (deDE) return { voice: deDE, source: 'de-webspeech' };
 
   const deAny = voices.find((v) => v.lang.toLowerCase().startsWith('de'));
-  if (deAny) return { voice: deAny, source: 'de-approx' };
+  if (deAny) return { voice: deAny, source: 'de-webspeech' };
 
   return null;
+}
+
+async function playAudioUrl(url: string, rate: number): Promise<void> {
+  const audio = new Audio(url);
+  audio.playbackRate = rate;
+  activeAudio = audio;
+
+  await new Promise<void>((resolve, reject) => {
+    audio.onended = () => {
+      if (activeAudio === audio) activeAudio = null;
+      resolve();
+    };
+    audio.onerror = () => {
+      if (activeAudio === audio) activeAudio = null;
+      reject(new Error('Audio blocked or unavailable'));
+    };
+    audio.play().catch(reject);
+  });
 }
 
 export async function speakLuxembourgish(
@@ -74,14 +108,15 @@ export async function speakLuxembourgish(
 
   stopSpeaking();
 
-  // 1) Try native Web Speech API (lb first, then closest German accent `de`)
-  const match = findBestVoice();
+  // 1) Try native Web Speech API strictly with `lb` or `de` (never default English voice)
+  const voices = await getVoicesAsync();
+  const match = pickGermanOrLbVoice(voices);
   if (match) {
     const ok = await new Promise<boolean>((resolve) => {
       try {
         const utter = new SpeechSynthesisUtterance(cleaned);
         utter.voice = match.voice;
-        utter.lang = match.voice.lang;
+        utter.lang = match.source === 'lb-native' ? match.voice.lang : 'de-DE';
         utter.rate = rate;
         utter.onend = () => resolve(true);
         utter.onerror = () => resolve(false);
@@ -93,30 +128,18 @@ export async function speakLuxembourgish(
     if (ok) return { ok: true, source: match.source };
   }
 
-  // 2) Fallback: Google Translate TTS using German (`tl=de`)
-  try {
-    const url = getGoogleTtsDeUrl(cleaned);
-    const audio = new Audio(url);
-    audio.playbackRate = rate;
-    activeAudio = audio;
-
-    await new Promise<void>((resolve, reject) => {
-      audio.onended = () => {
-        if (activeAudio === audio) activeAudio = null;
-        resolve();
-      };
-      audio.onerror = () => {
-        if (activeAudio === audio) activeAudio = null;
-        reject(new Error('Audio blocked or unavailable'));
-      };
-      audio.play().catch(reject);
-    });
-
-    return { ok: true, source: 'google-tts-de' };
-  } catch {
-    return {
-      ok: false,
-      error: 'Audio blocked by browser. Use LOD.lu for native Luxembourgish audio.',
-    };
+  // 2) Fallback: Google Translate TTS strictly using German (`tl=de`)
+  for (const client of ['tw-ob', 'gtx'] as const) {
+    try {
+      await playAudioUrl(getGoogleTtsDeUrl(cleaned, client), rate);
+      return { ok: true, source: 'de-google-tts' };
+    } catch {
+      // try next client
+    }
   }
+
+  return {
+    ok: false,
+    error: 'Direct TTS blocked. Open German voice on Google Translate or native audio on LOD.lu.',
+  };
 }
