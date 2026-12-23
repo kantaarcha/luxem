@@ -1,8 +1,12 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.1.7)
+# Luxem A1 — Personal Study Companion (PATCH 1.7.71)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.1.7
+## What’s New in PATCH 1.7.71
+
+- **iPhone Standalone PWA bottom navigation fix:** Replaced `h-screen` (`100vh`) with `h-dvh w-full` on the root shell and added a dedicated `.mobile-bottom-nav` rule (`@media (display-mode: standalone)`) with `calc(env(safe-area-inset-bottom, 0px) + 10px)` bottom padding and comfortable top/tap spacing so the bottom tab bar sits cleanly above the iPhone Home Indicator instead of sinking too low.
+
+## Previous Highlights (PATCH 1.1.7)
 
 - **Mobile-first responsive layout & PWA support:**
   - Added **`public/manifest.webmanifest`** and crisp high-res app icons (**`icon-192.png`**, **`icon-512.png`**, **`icon-maskable-512.png`**, **`apple-touch-icon.png`** `180×180`) so you can **Add to Home Screen** on both iOS and Android as a standalone app.

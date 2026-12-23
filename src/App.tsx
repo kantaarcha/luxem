@@ -273,7 +273,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg-chrome)] text-[var(--ink-primary)]">
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-[var(--bg-chrome)] text-[var(--ink-primary)]">
       <input
         ref={backupInputRef}
         type="file"
@@ -305,7 +305,7 @@ export default function App() {
               A1
             </span>
             <span className="hidden text-[10px] font-medium text-[var(--ink-muted)] sm:inline">
-              v1.1.7
+              v1.7.71
             </span>
           </button>
         </div>
@@ -827,7 +827,7 @@ export default function App() {
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="flex shrink-0 items-stretch justify-around border-t border-[var(--border)] bg-[var(--bg-surface)] pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="mobile-bottom-nav flex shrink-0 items-stretch justify-around border-t border-[var(--border)] bg-[var(--bg-surface)] pt-1.5 md:hidden"
       >
         {(
           [
@@ -843,7 +843,7 @@ export default function App() {
             <button
               key={item.id}
               onClick={() => navigateSection(item.id)}
-              className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition ${
+              className={`flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[10px] font-medium transition ${
                 active ? 'text-[var(--accent)]' : 'text-[var(--ink-muted)]'
               }`}
             >
@@ -857,7 +857,7 @@ export default function App() {
             playSelect();
             setSidebarOpen(true);
           }}
-          className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition ${
+          className={`flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[10px] font-medium transition ${
             section === 'chapter' || section === 'instructions' || section === 'links'
               ? 'text-[var(--accent)]'
               : 'text-[var(--ink-muted)]'
