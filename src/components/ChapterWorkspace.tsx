@@ -58,6 +58,7 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
   const [tab, setTab] = useState<CompanionTab>('vocab');
   const [vocabFilter, setVocabFilter] = useState('');
   const [showCompanion, setShowCompanion] = useState(true);
+  const [mobilePane, setMobilePane] = useState<'pdf' | 'companion'>('companion');
   const [splitPercent, setSplitPercent] = useState(65);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -162,7 +163,7 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
               playSelect();
               setShowCompanion((s) => !s);
             }}
-            className="rounded-md p-1.5 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+            className="hidden rounded-md p-1.5 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] lg:inline-flex"
             title={showCompanion ? 'Hide companion panel' : 'Show companion panel'}
           >
             {showCompanion ? (
@@ -174,6 +175,38 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
         </div>
       </div>
 
+      {/* Mobile PDF / Companion Switcher */}
+      <div className="flex shrink-0 items-center gap-1 border-b border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 lg:hidden">
+        <button
+          type="button"
+          onClick={() => {
+            playSelect();
+            setMobilePane('companion');
+          }}
+          className={`flex-1 rounded-full py-1.5 text-xs font-medium transition ${
+            mobilePane === 'companion'
+              ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs'
+              : 'text-[var(--ink-muted)]'
+          }`}
+        >
+          Study Companion
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            playSelect();
+            setMobilePane('pdf');
+          }}
+          className={`flex-1 rounded-full py-1.5 text-xs font-medium transition ${
+            mobilePane === 'pdf'
+              ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs'
+              : 'text-[var(--ink-muted)]'
+          }`}
+        >
+          PDF Book
+        </button>
+      </div>
+
       {/* Main Split-Pane Desk */}
       <div
         ref={containerRef}
@@ -181,7 +214,9 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
       >
         {/* Left: Local PDF Reader */}
         <div
-          className="min-h-[300px] min-w-0 flex-1 overflow-hidden lg:flex-none"
+          className={`min-h-0 min-w-0 flex-1 overflow-hidden lg:block lg:flex-none ${
+            mobilePane === 'pdf' ? 'block' : 'hidden'
+          }`}
           style={showCompanion ? { flexBasis: `${splitPercent}%` } : { flexBasis: '100%' }}
         >
           <PdfPane
@@ -204,7 +239,11 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
 
         {/* Right: English Study Companion Panel */}
         {showCompanion && (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col border-t border-[var(--border)] bg-[var(--bg-surface)] lg:border-t-0">
+          <div
+            className={`min-h-0 min-w-0 flex-1 flex-col bg-[var(--bg-surface)] lg:flex ${
+              mobilePane === 'companion' ? 'flex' : 'hidden'
+            }`}
+          >
             {/* Tabs */}
             <div className="flex shrink-0 border-b border-[var(--border)] px-2 pt-1">
               {(

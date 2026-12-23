@@ -166,7 +166,7 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({
   const suggestions = direction === 'lb-en' ? QUICK_EXAMPLES_LB : QUICK_EXAMPLES_EN;
 
   return (
-    <div className="h-full overflow-y-auto px-6 py-6 md:px-10">
+    <div className="h-full overflow-y-auto px-4 py-5 md:px-10 md:py-6">
       <div className="mx-auto max-w-5xl space-y-6">
         {/* Header */}
         <div className="border-b border-[var(--border)] pb-5">

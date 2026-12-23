@@ -56,7 +56,9 @@ export default function App() {
   const [activeChapterId, setActiveChapterId] = useState<string>(
     () => loadStudyState().lastChapterId || 'kapitel-1'
   );
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [instructionDrawerOpen, setInstructionDrawerOpen] = useState(false);
@@ -147,11 +149,24 @@ export default function App() {
     return { chapters, vocab, instructions };
   }, [searchQuery, allVocab]);
 
+  const closeDrawerOnMobile = () => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setSidebarOpen(false);
+    }
+  };
+
+  const navigateSection = (next: NavSection) => {
+    playSelect();
+    setSection(next);
+    closeDrawerOnMobile();
+  };
+
   const openChapter = (chapterId: string) => {
     playSelect();
     setActiveChapterId(chapterId);
     setSection('chapter');
     setState((prev) => ({ ...prev, lastChapterId: chapterId }));
+    closeDrawerOnMobile();
   };
 
   const toggleChapterComplete = (chapterId: string) => {
@@ -268,9 +283,9 @@ export default function App() {
       />
 
       {/* Top App Bar (Google Workspace / Gmail style) */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 px-3">
-        {/* Left: Menu + Custom Transparent Logo + Brand */}
-        <div className="flex shrink-0 items-center gap-2">
+      <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 px-3 pt-[env(safe-area-inset-top)] md:gap-3">
+        {/* Left: Menu + Brand */}
+        <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
           <button
             onClick={() => setSidebarOpen((o) => !o)}
             className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
@@ -280,8 +295,8 @@ export default function App() {
           </button>
 
           <button
-            onClick={() => setSection('overview')}
-            className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-left"
+            onClick={() => navigateSection('overview')}
+            className="flex items-center gap-2 rounded-lg px-1 py-1 text-left md:px-1.5"
           >
             <span className="font-display text-2xl font-bold tracking-tight text-[var(--accent)]">
               Luxem
@@ -290,13 +305,13 @@ export default function App() {
               A1
             </span>
             <span className="hidden text-[10px] font-medium text-[var(--ink-muted)] sm:inline">
-              v1.1.65
+              v1.1.7
             </span>
           </button>
         </div>
 
-        {/* Center: Gmail-style Global Search */}
-        <div className="relative max-w-xl flex-1">
+        {/* Center: Gmail-style Global Search (tablet & desktop) */}
+        <div className="relative hidden max-w-xl flex-1 sm:block">
           <div
             className={`flex items-center gap-2.5 rounded-full border px-4 py-2 transition ${
               searchFocused
@@ -460,13 +475,40 @@ export default function App() {
       </header>
 
       {/* Main Workspace Frame */}
-      <div className="flex min-h-0 flex-1 gap-2 overflow-hidden px-2 pb-2">
-        {/* Left Navigation Sidebar (Gmail-inspired) */}
+      <div className="relative flex min-h-0 flex-1 gap-0 overflow-hidden md:gap-2 md:px-2 md:pb-2">
+        {/* Mobile drawer backdrop */}
         {sidebarOpen && (
-          <aside className="flex w-60 shrink-0 flex-col overflow-y-auto px-1 py-1">
+          <div
+            onClick={() => setSidebarOpen(false)}
+            className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[1px] md:hidden"
+          />
+        )}
+
+        {/* Left Navigation Sidebar (Slide-over drawer on mobile, inline on desktop) */}
+        {sidebarOpen && (
+          <aside className="fixed inset-y-0 left-0 z-50 flex w-72 shrink-0 flex-col overflow-y-auto border-r border-[var(--border)] bg-[var(--bg-chrome)] px-3 py-3 shadow-2xl md:static md:z-auto md:w-60 md:border-r-0 md:bg-transparent md:px-1 md:py-1 md:shadow-none">
+            {/* Mobile drawer header */}
+            <div className="mb-2 flex items-center justify-between px-1 md:hidden">
+              <span className="font-display text-xl font-bold text-[var(--accent)]">
+                Luxem <span className="text-xs font-semibold">A1</span>
+              </span>
+              <button
+                onClick={() => setSidebarOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                aria-label="Close menu"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
             {/* Primary Compose-style button */}
             <button
-              onClick={() => setAddVocabOpen(true)}
+              onClick={() => {
+                setEditingVocab(null);
+                setPrefillVocab(null);
+                setAddVocabOpen(true);
+                closeDrawerOnMobile();
+              }}
               className="mb-3 flex items-center gap-2.5 self-start rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3 text-sm font-medium text-[var(--ink-primary)] shadow-xs transition hover:shadow-md"
             >
               <Plus className="h-4 w-4 text-[var(--accent)]" />
@@ -476,7 +518,7 @@ export default function App() {
             {/* Primary Nav */}
             <nav className="space-y-0.5">
               <button
-                onClick={() => setSection('overview')}
+                onClick={() => navigateSection('overview')}
                 className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
                   section === 'overview'
                     ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
@@ -488,7 +530,7 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => setSection('vocab')}
+                onClick={() => navigateSection('vocab')}
                 className={`flex w-full items-center justify-between gap-3 rounded-full px-3.5 py-2 text-sm transition ${
                   section === 'vocab'
                     ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
@@ -503,10 +545,7 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => {
-                  playSelect();
-                  setSection('translator');
-                }}
+                onClick={() => navigateSection('translator')}
                 className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
                   section === 'translator'
                     ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
@@ -518,10 +557,7 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => {
-                  playSelect();
-                  setSection('instructions');
-                }}
+                onClick={() => navigateSection('instructions')}
                 className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
                   section === 'instructions'
                     ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
@@ -533,10 +569,7 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => {
-                  playSelect();
-                  setSection('orthografie');
-                }}
+                onClick={() => navigateSection('orthografie')}
                 className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
                   section === 'orthografie'
                     ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
@@ -548,10 +581,7 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => {
-                  playSelect();
-                  setSection('links');
-                }}
+                onClick={() => navigateSection('links')}
                 className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-sm transition ${
                   section === 'links'
                     ? 'bg-[var(--bg-active)] font-semibold text-[var(--accent)]'
@@ -606,12 +636,36 @@ export default function App() {
               })}
             </div>
 
+            {/* Mobile backup actions */}
+            <div className="mt-4 flex items-center gap-2 border-t border-[var(--border)] pt-3 sm:hidden">
+              <button
+                onClick={() => {
+                  exportStudyBackup(state);
+                  setSidebarOpen(false);
+                }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Backup
+              </button>
+              <button
+                onClick={() => {
+                  backupInputRef.current?.click();
+                  setSidebarOpen(false);
+                }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)]"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Restore
+              </button>
+            </div>
+
             {/* Footer reference link */}
             <a
               href={SDL_LINKS.home}
               target="_blank"
               rel="noreferrer"
-              className="mt-4 flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)]/70 px-3 py-2 text-[11px] text-[var(--ink-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--accent)]"
+              className="mt-3 flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)]/70 px-3 py-2 text-[11px] text-[var(--ink-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--accent)]"
             >
               <ExternalLink className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">INLL · sdl.inll.lu</span>
@@ -619,8 +673,8 @@ export default function App() {
           </aside>
         )}
 
-        {/* Main Rounded Content Sheet */}
-        <main className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] shadow-xs">
+        {/* Main Rounded Content Sheet (full-bleed on mobile) */}
+        <main className="min-w-0 flex-1 overflow-hidden border-t border-[var(--border)] bg-[var(--bg-surface)] md:rounded-2xl md:border md:shadow-xs">
           {section === 'overview' && (
             <HomeOverview
               state={state}
@@ -769,6 +823,50 @@ export default function App() {
           </button>
         </aside>
       </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className="flex shrink-0 items-stretch justify-around border-t border-[var(--border)] bg-[var(--bg-surface)] pb-[env(safe-area-inset-bottom)] md:hidden"
+      >
+        {(
+          [
+            { id: 'overview', label: 'Home', icon: Inbox },
+            { id: 'vocab', label: 'Vocab', icon: Layers },
+            { id: 'translator', label: 'Translate', icon: Languages },
+            { id: 'orthografie', label: 'Ref', icon: FileType2 },
+          ] as Array<{ id: NavSection; label: string; icon: React.ComponentType<{ className?: string }> }>
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = section === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => navigateSection(item.id)}
+              className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition ${
+                active ? 'text-[var(--accent)]' : 'text-[var(--ink-muted)]'
+              }`}
+            >
+              <Icon className={`h-5 w-5 ${active ? 'stroke-[2.25]' : ''}`} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+        <button
+          onClick={() => {
+            playSelect();
+            setSidebarOpen(true);
+          }}
+          className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition ${
+            section === 'chapter' || section === 'instructions' || section === 'links'
+              ? 'text-[var(--accent)]'
+              : 'text-[var(--ink-muted)]'
+          }`}
+        >
+          <Menu className="h-5 w-5" />
+          <span>More</span>
+        </button>
+      </nav>
 
       {/* Overlays */}
       <InstructionDrawer

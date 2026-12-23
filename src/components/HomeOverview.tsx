@@ -40,7 +40,7 @@ export const HomeOverview: React.FC<HomeOverviewProps> = ({
   const reviewedCount = Object.keys(state.flashcardRatings).length;
 
   return (
-    <div className="h-full overflow-y-auto px-6 py-6 md:px-10">
+    <div className="h-full overflow-y-auto px-4 py-5 md:px-10 md:py-6">
       <div className="mx-auto max-w-5xl space-y-7">
         {/* Editorial greeting + Continue action */}
         <section className="flex flex-col gap-5 border-b border-[var(--border)] pb-6 md:flex-row md:items-end md:justify-between">

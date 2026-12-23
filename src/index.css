@@ -81,6 +81,7 @@
   body,
   #root {
     height: 100%;
+    height: 100dvh;
     margin: 0;
   }
 
@@ -90,7 +91,9 @@
     font-family: var(--font-latin), var(--font-thai);
     line-height: 1.65;
     -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
     text-rendering: optimizeLegibility;
+    overscroll-behavior-y: none;
   }
 
   /* Thai readability rule */

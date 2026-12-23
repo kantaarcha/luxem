@@ -234,7 +234,7 @@ export const VocabView: React.FC<VocabViewProps> = ({
   };
 
   return (
-    <div className="h-full overflow-y-auto px-6 py-6 md:px-10">
+    <div className="h-full overflow-y-auto px-4 py-5 md:px-10 md:py-6">
       <div className="mx-auto max-w-5xl space-y-5">
         {/* Header */}
         <div className="flex flex-col gap-3 border-b border-[var(--border)] pb-5 sm:flex-row sm:items-end sm:justify-between">

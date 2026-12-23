@@ -11,7 +11,7 @@ import { CHAPTERS, SDL_LINKS } from '../data/a1/chapters';
 
 export const LinksView: React.FC = () => {
   return (
-    <div className="h-full overflow-y-auto px-6 py-6 md:px-10">
+    <div className="h-full overflow-y-auto px-4 py-5 md:px-10 md:py-6">
       <div className="mx-auto max-w-5xl space-y-8">
         {/* Header */}
         <div className="border-b border-[var(--border)] pb-5">

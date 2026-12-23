@@ -1,8 +1,18 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.1.65)
+# Luxem A1 — Personal Study Companion (PATCH 1.1.7)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.1.65
+## What’s New in PATCH 1.1.7
+
+- **Mobile-first responsive layout & PWA support:**
+  - Added **`public/manifest.webmanifest`** and crisp high-res app icons (**`icon-192.png`**, **`icon-512.png`**, **`icon-maskable-512.png`**, **`apple-touch-icon.png`** `180×180`) so you can **Add to Home Screen** on both iOS and Android as a standalone app.
+  - Added `viewport-fit=cover`, `theme-color`, `apple-mobile-web-app-capable`, and dynamic viewport height (`100dvh`) for notch/Dynamic Island safe areas.
+  - Converted the left sidebar into a smooth **slide-over drawer with backdrop** on phones (defaults closed so content is immediately visible).
+  - Added a sleek **Mobile Bottom Navigation Bar** (`Home`, `Vocab`, `Translate`, `Ref`, `More`) with safe-area bottom inset.
+  - Added a **`PDF` / `Companion` toggle** in `ChapterWorkspace` on phones so both the textbook reader and English companion panel use the full screen cleanly.
+  - Standardized responsive horizontal padding (`px-4 py-5 md:px-10 md:py-6`) across every tab.
+
+## Previous Highlights (PATCH 1.1.65)
 
 - **Real CORS-friendly Luxembourgish POS & definitions via Wiktionary API:** Added `fetchWiktionaryLb()` (`en.wiktionary.org/api/rest_v1/page/definition/...`) to **Auto-fill**, providing accurate **`partOfSpeech`** (`Noun`, `Verb`, `Adjective`, `Preposition`, `Adverb`, `Numeral`, `Phrase`, etc.) and clean English definitions even when `LOD.lu` API is blocked by browser CORS.
 - **Guaranteed bilingual example sentences (`exampleLu` + `exampleEn`) for ALL parts of speech:** Fixed `buildStarterExample()` which previously returned `{}` (empty) for `other`, `phrase`, and `number`. Every Auto-fill result now populates **both** a Luxembourgish sentence and an English translation.
