@@ -54,6 +54,7 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
   const [exampleLu, setExampleLu] = useState('');
   const [exampleEn, setExampleEn] = useState('');
   const [assisting, setAssisting] = useState(false);
+  const [autoFillCount, setAutoFillCount] = useState(0);
   const [showAccents, setShowAccents] = useState(false);
   const [assistNote, setAssistNote] = useState<{
     text: string;
@@ -65,6 +66,7 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
   // Sync form fields whenever modal opens or switches between add/prefill/edit
   useEffect(() => {
     if (!open) return;
+    setAutoFillCount(0);
     if (editingItem) {
       setLu(editingItem.lu);
       setArticle(editingItem.article || '');
@@ -127,7 +129,7 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
     setAssistNote(null);
 
     try {
-      const suggestion = await suggestVocabDetails(input);
+      const suggestion = await suggestVocabDetails(input, autoFillCount);
       if (suggestion.article && !article.trim()) setArticle(suggestion.article);
       if (suggestion.lu && suggestion.article && suggestion.lu !== input) {
         setLu(suggestion.lu);
@@ -137,13 +139,20 @@ export const AddVocabModal: React.FC<AddVocabModalProps> = ({
       else if (suggestion.pos && suggestion.pos !== 'noun') setGender('');
       if (suggestion.ipa) setIpa(suggestion.ipa);
       if (suggestion.en) setEn(suggestion.en);
-      if (suggestion.exampleLu && !exampleLu.trim()) {
+      if (suggestion.exampleLu && (autoFillCount > 0 || !exampleLu.trim())) {
         setExampleLu(suggestion.exampleLu);
       }
-      if (suggestion.exampleEn && !exampleEn.trim()) {
+      if (suggestion.exampleEn && (autoFillCount > 0 || !exampleEn.trim())) {
         setExampleEn(suggestion.exampleEn);
       }
-      setAssistNote({ text: suggestion.note, source: suggestion.source });
+      setAutoFillCount((c) => c + 1);
+      setAssistNote({
+        text:
+          autoFillCount === 0
+            ? `${suggestion.note} (Tap Auto-fill again for a different example.)`
+            : `${suggestion.note} (Variant #${autoFillCount + 1})`,
+        source: suggestion.source,
+      });
     } finally {
       setAssisting(false);
     }

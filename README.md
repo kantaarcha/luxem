@@ -1,8 +1,14 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.7.71)
+# Luxem A1 — Personal Study Companion (PATCH 1.7.75)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.7.71
+## What’s New in PATCH 1.7.75
+
+- **Varied, natural Auto-fill example sentences (no more repetitive `We ... today.`):** Replaced single templates in `buildStarterExample()` with rich A1 Luxembourgish sentence banks across every POS (`verb` 8 modal+infinitive patterns, `noun` 7, `adj` 6, `number` 4, `phrase` 4, `other` 4), selected deterministically per word.
+- **Click `Auto-fill` again to rotate examples:** Added `variantIndex` rotation in `AddVocabModal` so clicking `Auto-fill` again generates a fresh natural sentence + English translation.
+- **Real Wiktionary example extraction & cleaner glosses:** `fetchWiktionaryLb()` now pulls real `parsedExamples`/`examples` from Wiktionary when available, and `cleanGlossForSentence()` strips parenthetical notes so translated examples read naturally.
+
+## Previous Highlights (PATCH 1.7.71)
 
 - **iPhone Standalone PWA bottom navigation fix:** Replaced `h-screen` (`100vh`) with `h-dvh w-full` on the root shell and added a dedicated `.mobile-bottom-nav` rule (`@media (display-mode: standalone)`) with `calc(env(safe-area-inset-bottom, 0px) + 10px)` bottom padding and comfortable top/tap spacing so the bottom tab bar sits cleanly above the iPhone Home Indicator instead of sinking too low.
 

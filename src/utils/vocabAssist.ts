@@ -530,60 +530,215 @@ export function estimateLuxembourgishIpa(raw: string): string {
   return `/${s}/`;
 }
 
+function hashString(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+function cleanGlossForSentence(en: string | undefined): string | undefined {
+  if (!en) return undefined;
+  const cleaned = en
+    .replace(/\([^)]*\)/g, '')
+    .replace(/^to\s+/i, '')
+    .split(/[;,/]/)[0]
+    .replace(/[.!?]+$/g, '')
+    .trim();
+  return cleaned || undefined;
+}
+
 function buildStarterExample(
   word: string,
   pos: VocabItem['pos'] | undefined,
   article: string | undefined,
-  en: string | undefined
+  en: string | undefined,
+  variantIndex = 0
 ): { exampleLu?: string; exampleEn?: string } {
   const cleanWord = word.split('/')[0]?.trim() || word;
   if (!cleanWord) return {};
-  const shortEn = en
-    ? en
-        .replace(/^to\s+/i, '')
-        .split(/[;,/]/)[0]
-        .trim()
-    : undefined;
+  const lower = cleanWord.toLowerCase();
+  const shortEn = cleanGlossForSentence(en);
+
+  const pick = <T,>(items: T[]): T =>
+    items[(hashString(lower) + Math.max(0, variantIndex)) % items.length];
 
   if (pos === 'noun') {
     const art = article ? `${article}${article.endsWith('’') ? '' : ' '}` : '';
-    return {
-      exampleLu: `Dat ass ${art}${cleanWord}.`,
-      exampleEn: shortEn ? `That is the ${shortEn}.` : undefined,
-    };
+    const capArt = art
+      ? `${art[0].toUpperCase()}${art.slice(1)}`
+      : '';
+    return pick([
+      {
+        exampleLu: `Wou ass ${art}${cleanWord}?`,
+        exampleEn: shortEn ? `Where is the ${shortEn}?` : undefined,
+      },
+      {
+        exampleLu: `Ech sichen ${art}${cleanWord}.`,
+        exampleEn: shortEn ? `I am looking for the ${shortEn}.` : undefined,
+      },
+      {
+        exampleLu: `Kuckt emol ${art}${cleanWord}!`,
+        exampleEn: shortEn ? `Look at the ${shortEn}!` : undefined,
+      },
+      {
+        exampleLu: `Kanns du mir ${art}${cleanWord} weisen?`,
+        exampleEn: shortEn ? `Can you show me the ${shortEn}?` : undefined,
+      },
+      {
+        exampleLu: `${capArt}${cleanWord} ass hei ganz wichteg.`,
+        exampleEn: shortEn ? `The ${shortEn} is very important here.` : undefined,
+      },
+      {
+        exampleLu: `Mir brauchen nach ${art}${cleanWord}.`,
+        exampleEn: shortEn ? `We still need the ${shortEn}.` : undefined,
+      },
+      {
+        exampleLu: `Op der Säit geet et ëm ${art}${cleanWord}.`,
+        exampleEn: shortEn ? `This page is about the ${shortEn}.` : undefined,
+      },
+    ]);
   }
+
   if (pos === 'verb') {
-    const verbInf = resolveLemma(cleanWord) || cleanWord.toLowerCase();
-    return {
-      exampleLu: `Mir ${verbInf} haut.`,
-      exampleEn: shortEn ? `We ${shortEn} today.` : undefined,
-    };
+    // Modal verbs + infinitive are 100% grammatically invariant for ALL Luxembourgish verbs
+    const verbInf = resolveLemma(cleanWord) || lower;
+    return pick([
+      {
+        exampleLu: `Mir kënnen dat zesumme ${verbInf}.`,
+        exampleEn: shortEn ? `We can ${shortEn} that together.` : undefined,
+      },
+      {
+        exampleLu: `Ech wëll elo gär ${verbInf}.`,
+        exampleEn: shortEn ? `I would like to ${shortEn} now.` : undefined,
+      },
+      {
+        exampleLu: `Wéini wëlls du ${verbInf}?`,
+        exampleEn: shortEn ? `When do you want to ${shortEn}?` : undefined,
+      },
+      {
+        exampleLu: `Mir mussen nach e bëssen ${verbInf}.`,
+        exampleEn: shortEn ? `We still need to ${shortEn} a little.` : undefined,
+      },
+      {
+        exampleLu: `Wëllt Dir muer ${verbInf}?`,
+        exampleEn: shortEn ? `Would you like to ${shortEn} tomorrow?` : undefined,
+      },
+      {
+        exampleLu: `Si wëllen am Cours ${verbInf}.`,
+        exampleEn: shortEn ? `They want to ${shortEn} in class.` : undefined,
+      },
+      {
+        exampleLu: `Kanns du mir hëllefen, dat ze ${verbInf}?`,
+        exampleEn: shortEn ? `Can you help me ${shortEn} that?` : undefined,
+      },
+      {
+        exampleLu: `Ech probéieren dat all Dag ze ${verbInf}.`,
+        exampleEn: shortEn ? `I try to ${shortEn} that every day.` : undefined,
+      },
+    ]);
   }
+
   if (pos === 'adj') {
-    return {
-      exampleLu: `Dat ass ganz ${cleanWord.toLowerCase()}.`,
-      exampleEn: shortEn ? `That is very ${shortEn}.` : undefined,
-    };
+    return pick([
+      {
+        exampleLu: `D’Resultat ass wierklech ${lower}.`,
+        exampleEn: shortEn ? `The result is really ${shortEn}.` : undefined,
+      },
+      {
+        exampleLu: `Dat gesäit ganz ${lower} aus!`,
+        exampleEn: shortEn ? `That looks very ${shortEn}!` : undefined,
+      },
+      {
+        exampleLu: `Ech fannen dat guer net ${lower}.`,
+        exampleEn: shortEn ? `I don’t find that ${shortEn} at all.` : undefined,
+      },
+      {
+        exampleLu: `Am Ufank ass et oft ${lower}.`,
+        exampleEn: shortEn ? `At the beginning it is often ${shortEn}.` : undefined,
+      },
+      {
+        exampleLu: `Haut schéngt alles zimlech ${lower}.`,
+        exampleEn: shortEn ? `Today everything seems quite ${shortEn}.` : undefined,
+      },
+      {
+        exampleLu: `Seng Äntwert war ganz ${lower}.`,
+        exampleEn: shortEn ? `Their answer was very ${shortEn}.` : undefined,
+      },
+    ]);
   }
+
   if (pos === 'number') {
-    return {
-      exampleLu: `Ech hunn ${cleanWord.toLowerCase()} Bicher.`,
-      exampleEn: shortEn ? `I have ${shortEn} books.` : undefined,
-    };
+    return pick([
+      {
+        exampleLu: `Am Grupp sinn ${lower} Leit.`,
+        exampleEn: shortEn ? `There are ${shortEn} people in the group.` : undefined,
+      },
+      {
+        exampleLu: `Ech hunn ${lower} Minutten Zäit.`,
+        exampleEn: shortEn ? `I have ${shortEn} minutes of time.` : undefined,
+      },
+      {
+        exampleLu: `D’Léisung ass op der Säit ${lower}.`,
+        exampleEn: shortEn ? `The answer is on page ${shortEn}.` : undefined,
+      },
+      {
+        exampleLu: `Et kascht just ${lower} Euro.`,
+        exampleEn: shortEn ? `It costs just ${shortEn} euros.` : undefined,
+      },
+    ]);
   }
+
   if (pos === 'phrase') {
-    return {
-      exampleLu: `Mir soen: „${cleanWord}“`,
-      exampleEn: shortEn ? `We say: "${shortEn}"` : undefined,
-    };
+    return pick([
+      {
+        exampleLu: `Am Alldag héiert een oft: „${cleanWord}“`,
+        exampleEn: shortEn ? `In everyday life you often hear: "${shortEn}"` : undefined,
+      },
+      {
+        exampleLu: `Um Telefon kanns du soen: „${cleanWord}“`,
+        exampleEn: shortEn ? `On the phone you can say: "${shortEn}"` : undefined,
+      },
+      {
+        exampleLu: `Bei Frënn seet ee gär: „${cleanWord}“`,
+        exampleEn: shortEn ? `With friends people like to say: "${shortEn}"` : undefined,
+      },
+      {
+        exampleLu: `Wann een héiflech ass, seet een: „${cleanWord}“`,
+        exampleEn: shortEn ? `When being polite, you say: "${shortEn}"` : undefined,
+      },
+    ]);
   }
+
   // pos === 'other' (preposition, adverb, pronoun, conjunction, exclamation, etc.)
-  return {
-    exampleLu: `Mir benotzen d’Wuert „${cleanWord}“ an engem Saz.`,
-    exampleEn: shortEn
-      ? `We use the word "${cleanWord}" (${shortEn}) in a sentence.`
-      : undefined,
-  };
+  return pick([
+    {
+      exampleLu: `Héiers du „${cleanWord}“ am Dialog?`,
+      exampleEn: shortEn
+        ? `Do you hear "${cleanWord}" (${shortEn}) in the dialogue?`
+        : undefined,
+    },
+    {
+      exampleLu: `Liest de Saz mat „${cleanWord}“ nach eng Kéier.`,
+      exampleEn: shortEn
+        ? `Read the sentence with "${cleanWord}" (${shortEn}) one more time.`
+        : undefined,
+    },
+    {
+      exampleLu: `„${cleanWord}“ héiert een oft zu Lëtzebuerg.`,
+      exampleEn: shortEn
+        ? `"${cleanWord}" (${shortEn}) is often heard in Luxembourg.`
+        : undefined,
+    },
+    {
+      exampleLu: `Schreift e kuerze Saz mat „${cleanWord}“.`,
+      exampleEn: shortEn
+        ? `Write a short sentence with "${cleanWord}" (${shortEn}).`
+        : undefined,
+    },
+  ]);
 }
 
 function analyzeWordHeuristics(raw: string): Omit<VocabSuggestion, 'source' | 'note'> {
@@ -728,7 +883,13 @@ function stripHtmlTags(html: string): string {
  */
 async function fetchWiktionaryLb(
   candidates: string[]
-): Promise<{ pos?: VocabItem['pos']; posLabel?: string; en?: string } | null> {
+): Promise<{
+  pos?: VocabItem['pos'];
+  posLabel?: string;
+  en?: string;
+  exampleLu?: string;
+  exampleEn?: string;
+} | null> {
   const tried = new Set<string>();
   for (const raw of candidates) {
     const term = raw.trim();
@@ -753,6 +914,9 @@ async function fetchWiktionaryLb(
       const mappedPos = mapWiktionaryPos(posLabel);
 
       const defs: string[] = [];
+      let exampleLu: string | undefined;
+      let exampleEn: string | undefined;
+
       for (const entry of lbEntries.slice(0, 2)) {
         const list = Array.isArray(entry?.definitions)
           ? (entry.definitions as Array<Record<string, unknown>>)
@@ -764,6 +928,28 @@ async function fetchWiktionaryLb(
               defs.push(clean);
             }
           }
+          // Extract first real Wiktionary example sentence if available
+          if (!exampleLu && Array.isArray(item?.parsedExamples)) {
+            const pe = item.parsedExamples[0] as Record<string, unknown> | undefined;
+            if (pe && typeof pe.example === 'string') {
+              const exText = stripHtmlTags(pe.example);
+              if (exText.length >= 6 && exText.length <= 140) {
+                exampleLu = exText;
+                if (typeof pe.translation === 'string') {
+                  exampleEn = stripHtmlTags(pe.translation) || undefined;
+                }
+              }
+            }
+          }
+          if (!exampleLu && Array.isArray(item?.examples)) {
+            const exRaw = item.examples[0];
+            if (typeof exRaw === 'string') {
+              const exText = stripHtmlTags(exRaw);
+              if (exText.length >= 6 && exText.length <= 140) {
+                exampleLu = exText;
+              }
+            }
+          }
         }
       }
 
@@ -772,6 +958,8 @@ async function fetchWiktionaryLb(
           pos: mappedPos,
           posLabel,
           en: defs.length > 0 ? defs.slice(0, 2).join('; ') : undefined,
+          exampleLu,
+          exampleEn,
         };
       }
     } catch {
@@ -828,7 +1016,10 @@ async function fetchLodEntryById(
   }
 }
 
-export async function suggestVocabDetails(rawInput: string): Promise<VocabSuggestion> {
+export async function suggestVocabDetails(
+  rawInput: string,
+  variantIndex = 0
+): Promise<VocabSuggestion> {
   const heuristics = analyzeWordHeuristics(rawInput);
   const lemma = resolveLemma(rawInput.split('/')[0] ?? rawInput);
   const builtin = lemma ? A1_BUILTIN_REF[lemma.toLowerCase()] : undefined;
@@ -900,10 +1091,17 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
         builtin?.lu ?? heuristics.lu ?? rawInput,
         finalPos,
         finalArt,
-        finalEn
+        finalEn,
+        variantIndex
       );
-      const finalExLu = ex.exampleLu || builtin?.exampleLu || generatedEx.exampleLu;
-      let finalExEn = ex.exampleEn || builtin?.exampleEn || generatedEx.exampleEn;
+      const finalExLu =
+        variantIndex > 0
+          ? generatedEx.exampleLu || ex.exampleLu || builtin?.exampleLu
+          : ex.exampleLu || builtin?.exampleLu || generatedEx.exampleLu;
+      let finalExEn =
+        variantIndex > 0
+          ? generatedEx.exampleEn || ex.exampleEn || builtin?.exampleEn
+          : ex.exampleEn || builtin?.exampleEn || generatedEx.exampleEn;
       if (finalExLu && !finalExEn) {
         finalExEn = await fetchLiveLbToEn(finalExLu);
       }
@@ -938,13 +1136,20 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
       builtin.lu ?? rawInput,
       builtin.pos,
       builtin.article,
-      builtin.en
+      builtin.en,
+      variantIndex
     );
     return {
       ...heuristics,
       ...builtin,
-      exampleLu: builtin.exampleLu || generatedEx.exampleLu,
-      exampleEn: builtin.exampleEn || generatedEx.exampleEn,
+      exampleLu:
+        variantIndex > 0
+          ? generatedEx.exampleLu || builtin.exampleLu
+          : builtin.exampleLu || generatedEx.exampleLu,
+      exampleEn:
+        variantIndex > 0
+          ? generatedEx.exampleEn || builtin.exampleEn
+          : builtin.exampleEn || generatedEx.exampleEn,
       linkedAudioId: cachedAudioId,
       source: 'builtin-dict',
       note:
@@ -954,7 +1159,7 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
     };
   }
 
-  // 3) Wiktionary Luxembourgish (`lb`) REST API (CORS-friendly real partOfSpeech + EN definition!)
+  // 3) Wiktionary Luxembourgish (`lb`) REST API (CORS-friendly real partOfSpeech + EN definition + examples!)
   const wiktCandidates = [
     heuristics.lu ?? rawInput.trim(),
     lemma,
@@ -981,11 +1186,19 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
     heuristics.lu ?? rawInput,
     resolvedPos,
     resolvedPos === 'noun' ? heuristics.article : undefined,
-    finalEn
+    finalEn,
+    variantIndex
   );
-  let exampleEn = generatedEx.exampleEn;
-  if (generatedEx.exampleLu && !exampleEn) {
-    exampleEn = await fetchLiveLbToEn(generatedEx.exampleLu);
+  const finalExampleLu =
+    variantIndex > 0
+      ? generatedEx.exampleLu || wikt?.exampleLu
+      : wikt?.exampleLu || generatedEx.exampleLu;
+  let exampleEn =
+    variantIndex > 0
+      ? generatedEx.exampleEn || wikt?.exampleEn
+      : wikt?.exampleEn || generatedEx.exampleEn;
+  if (finalExampleLu && !exampleEn) {
+    exampleEn = await fetchLiveLbToEn(finalExampleLu);
   }
 
   if (wikt) {
@@ -996,7 +1209,7 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
       gender: resolvedPos === 'noun' ? heuristics.gender : undefined,
       article: resolvedPos === 'noun' ? heuristics.article : undefined,
       en: finalEn,
-      exampleLu: generatedEx.exampleLu,
+      exampleLu: finalExampleLu,
       exampleEn,
       linkedAudioId: cachedAudioId,
       source: 'wiktionary',
@@ -1012,7 +1225,7 @@ export async function suggestVocabDetails(rawInput: string): Promise<VocabSugges
       ...heuristics,
       pos: resolvedPos,
       en: finalEn,
-      exampleLu: generatedEx.exampleLu,
+      exampleLu: finalExampleLu,
       exampleEn,
       linkedAudioId: cachedAudioId,
       source: 'live-translate',
