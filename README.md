@@ -1,8 +1,13 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.7.8)
+# Luxem A1 — Personal Study Companion (PATCH 1.7.81)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.7.8
+## What’s New in PATCH 1.7.81
+
+- **Authorized `luxem.vercel.app` for Firebase Google Sign-In:** Added `https://luxem.vercel.app` to Firebase Auth authorized domains so Google Sign-In works smoothly on both desktop and iPhone.
+- **Clearer auth error messages:** Separated `auth/unauthorized-domain` from `auth/popup-blocked` instead of showing a generic popup banner when already in a browser.
+
+## Previous Highlights (PATCH 1.7.8)
 
 - **Cross-device Cloud Sync (Computer ↔ iPhone) via Firebase Auth + Firestore:** Sign in with your Google account to automatically sync custom vocabulary words, flashcard ratings, chapter progress, notes, scratchpad, and translation history in real time across desktop and iPhone. Existing local data is safely merged into the cloud on first sign-in.
 - **Google Translate-style separate Translation History drawer:** Added a **`History`** button in the `Translator` view that opens a slide-over drawer with live search, relative timestamps, one-tap reload, per-item delete, and clear-all confirmation — synced across devices when signed in.

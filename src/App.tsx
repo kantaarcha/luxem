@@ -416,9 +416,12 @@ export default function App() {
       await signInWithGoogle();
     } catch (err) {
       const code = (err as { code?: string })?.code ?? '';
-      if (
+      if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          `Domain "${window.location.hostname}" is not authorized in Firebase Auth yet.`
+        );
+      } else if (
         code === 'auth/popup-blocked' ||
-        code === 'auth/unauthorized-domain' ||
         code === 'auth/cancelled-popup-request'
       ) {
         setAuthError('popup-fallback');
@@ -496,7 +499,7 @@ export default function App() {
               A1
             </span>
             <span className="hidden text-[10px] font-medium text-[var(--ink-muted)] sm:inline">
-              v1.7.8
+              v1.7.81
             </span>
           </button>
         </div>
