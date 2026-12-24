@@ -1,0 +1,110 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - /users/{userId} -> uid (string, immutable, == userId), theme ('light'|'sepia'|'dark'),
+//     lastChapterId (string, optional, <= 100), quickScratchpad (string, <= 50000),
+//     progress (map, <= 50 keys), flashcardRatings (map, <= 2000 keys), updatedAt (number)
+// - /users/{userId}/customVocab/{vocabId} -> ownerId (string, immutable, == userId),
+//     id (string, <= 120), chapterId (string, <= 100), lu (string, 1..200),
+//     article (string, optional, <= 30), gender (string, optional, 'm'|'f'|'n'|'pl'),
+//     pos (string, 'noun'|'verb'|'adj'|'phrase'|'number'|'other'),
+//     ipa (string, optional, <= 150), en (string, 1..400),
+//     exampleLu (string, optional, <= 500), exampleEn (string, optional, <= 500),
+//     isCustom (bool), updatedAt (number)
+// - /users/{userId}/translateHistory/{entryId} -> ownerId (string, immutable, == userId),
+//     id (string, <= 120), direction ('lb-en'|'en-lb'), query (string, 1..500),
+//     result (string, <= 1000), createdAt (number)
+//
+// Access Matrix:
+// - All collections under /users/{userId}: strictly owner-only (request.auth != null && request.auth.uid == userId).
+// - All other paths: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidUserStudyState(data, userId) {
+      return data.keys().hasAll(['uid', 'theme', 'quickScratchpad', 'progress', 'flashcardRatings', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'theme', 'lastChapterId', 'quickScratchpad', 'progress', 'flashcardRatings', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid.size() <= 128
+        && data.theme is string && data.theme in ['light', 'sepia', 'dark']
+        && isOptionalString(data, 'lastChapterId', 100)
+        && data.quickScratchpad is string && data.quickScratchpad.size() <= 50000
+        && data.progress is map && data.progress.keys().size() <= 50
+        && data.flashcardRatings is map && data.flashcardRatings.keys().size() <= 2000
+        && data.updatedAt is number && data.updatedAt >= 0;
+    }
+
+    function isValidCustomVocab(data, userId) {
+      return data.keys().hasAll(['ownerId', 'id', 'chapterId', 'lu', 'pos', 'en', 'isCustom', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'chapterId', 'lu', 'article', 'gender', 'pos', 'ipa', 'en', 'exampleLu', 'exampleEn', 'isCustom', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() <= 128
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 120
+        && data.chapterId is string && data.chapterId.size() > 0 && data.chapterId.size() <= 100
+        && data.lu is string && data.lu.size() > 0 && data.lu.size() <= 200
+        && isOptionalString(data, 'article', 30)
+        && (!('gender' in data) || (data.gender is string && data.gender in ['m', 'f', 'n', 'pl']))
+        && data.pos is string && data.pos in ['noun', 'verb', 'adj', 'phrase', 'number', 'other']
+        && isOptionalString(data, 'ipa', 150)
+        && data.en is string && data.en.size() > 0 && data.en.size() <= 400
+        && isOptionalString(data, 'exampleLu', 500)
+        && isOptionalString(data, 'exampleEn', 500)
+        && data.isCustom is bool
+        && data.updatedAt is number && data.updatedAt >= 0;
+    }
+
+    function isValidTranslationHistory(data, userId) {
+      return data.keys().hasAll(['ownerId', 'id', 'direction', 'query', 'result', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'direction', 'query', 'result', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() <= 128
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 120
+        && data.direction is string && data.direction in ['lb-en', 'en-lb']
+        && data.query is string && data.query.size() > 0 && data.query.size() <= 500
+        && data.result is string && data.result.size() <= 1000
+        && data.createdAt is number && data.createdAt >= 0;
+    }
+
+    match /users/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidUserStudyState(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['uid'])
+        && isValidUserStudyState(request.resource.data, userId);
+
+      match /customVocab/{vocabId} {
+        allow get, list, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidCustomVocab(request.resource.data, userId);
+        allow update: if isOwner(userId)
+          && areImmutableFieldsUnchanged(['ownerId', 'id'])
+          && isValidCustomVocab(request.resource.data, userId);
+      }
+
+      match /translateHistory/{entryId} {
+        allow get, list, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidTranslationHistory(request.resource.data, userId);
+        allow update: if isOwner(userId)
+          && areImmutableFieldsUnchanged(['ownerId', 'id', 'createdAt'])
+          && isValidTranslationHistory(request.resource.data, userId);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

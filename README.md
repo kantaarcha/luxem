@@ -1,8 +1,13 @@
-# Luxem A1 — Personal Study Companion (PATCH 1.7.75)
+# Luxem A1 — Personal Study Companion (PATCH 1.7.8)
 
 A personal study workspace for *Schwätzt Dir Lëtzebuergesch? – Niveau A1*, built in an **Office / Google Workspace & Gmail-inspired layout** with **`Playfair Display`** (headings) and **`Jost`** by Owen Earl (body & UI).
 
-## What’s New in PATCH 1.7.75
+## What’s New in PATCH 1.7.8
+
+- **Cross-device Cloud Sync (Computer ↔ iPhone) via Firebase Auth + Firestore:** Sign in with your Google account to automatically sync custom vocabulary words, flashcard ratings, chapter progress, notes, scratchpad, and translation history in real time across desktop and iPhone. Existing local data is safely merged into the cloud on first sign-in.
+- **Google Translate-style separate Translation History drawer:** Added a **`History`** button in the `Translator` view that opens a slide-over drawer with live search, relative timestamps, one-tap reload, per-item delete, and clear-all confirmation — synced across devices when signed in.
+
+## Previous Highlights (PATCH 1.7.75)
 
 - **Varied, natural Auto-fill example sentences (no more repetitive `We ... today.`):** Replaced single templates in `buildStarterExample()` with rich A1 Luxembourgish sentence banks across every POS (`verb` 8 modal+infinitive patterns, `noun` 7, `adj` 6, `number` 4, `phrase` 4, `other` 4), selected deterministically per word.
 - **Click `Auto-fill` again to rotate examples:** Added `variantIndex` rotation in `AddVocabModal` so clicking `Auto-fill` again generates a fresh natural sentence + English translation.

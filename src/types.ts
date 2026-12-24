@@ -70,6 +70,14 @@ export interface ChapterProgress {
   updatedAt: number;
 }
 
+export interface TranslationHistoryItem {
+  id: string;
+  direction: 'lb-en' | 'en-lb';
+  query: string;
+  result: string;
+  createdAt: number;
+}
+
 export interface StudyState {
   version: number;
   theme: ThemeMode;
@@ -78,4 +86,5 @@ export interface StudyState {
   customVocab: VocabItem[];
   flashcardRatings: Record<string, { rating: FlashcardRating; updatedAt: number }>;
   quickScratchpad: string;
+  translateHistory?: TranslationHistoryItem[];
 }

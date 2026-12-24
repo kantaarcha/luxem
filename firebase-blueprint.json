@@ -1,0 +1,68 @@
+{
+  "entities": {
+    "UserStudyState": {
+      "title": "User Study State",
+      "description": "Synced study preferences, chapter progress, flashcard ratings, and scratchpad per user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "theme": { "type": "string", "maxLength": 16 },
+        "lastChapterId": { "type": "string", "maxLength": 100 },
+        "quickScratchpad": { "type": "string", "maxLength": 50000 },
+        "progress": { "type": "object" },
+        "flashcardRatings": { "type": "object" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["uid", "theme", "quickScratchpad", "progress", "flashcardRatings", "updatedAt"]
+    },
+    "CustomVocab": {
+      "title": "Custom Vocabulary Word",
+      "description": "A personal vocabulary entry created or edited by the learner.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "id": { "type": "string", "maxLength": 120 },
+        "chapterId": { "type": "string", "maxLength": 100 },
+        "lu": { "type": "string", "maxLength": 200 },
+        "article": { "type": "string", "maxLength": 30 },
+        "gender": { "type": "string", "maxLength": 8 },
+        "pos": { "type": "string", "maxLength": 20 },
+        "ipa": { "type": "string", "maxLength": 150 },
+        "en": { "type": "string", "maxLength": 400 },
+        "exampleLu": { "type": "string", "maxLength": 500 },
+        "exampleEn": { "type": "string", "maxLength": 500 },
+        "isCustom": { "type": "boolean" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "id", "chapterId", "lu", "pos", "en", "isCustom", "updatedAt"]
+    },
+    "TranslationHistoryEntry": {
+      "title": "Translation History Entry",
+      "description": "A saved Luxembourgish-English translation lookup for the Google Translate-style History drawer.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "id": { "type": "string", "maxLength": 120 },
+        "direction": { "type": "string", "maxLength": 10 },
+        "query": { "type": "string", "maxLength": 500 },
+        "result": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["ownerId", "id", "direction", "query", "result", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserStudyState",
+      "description": "Private synced study state document owned strictly by userId."
+    },
+    "/users/{userId}/customVocab/{vocabId}": {
+      "schema": "CustomVocab",
+      "description": "Private custom vocabulary words owned strictly by userId."
+    },
+    "/users/{userId}/translateHistory/{entryId}": {
+      "schema": "TranslationHistoryEntry",
+      "description": "Private translation history entries owned strictly by userId."
+    }
+  }
+}

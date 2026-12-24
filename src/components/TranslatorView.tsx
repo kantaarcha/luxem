@@ -9,8 +9,9 @@ import {
   BookOpen,
   Keyboard,
   Plus,
+  History,
 } from 'lucide-react';
-import type { VocabItem } from '../types';
+import type { TranslationHistoryItem, VocabItem } from '../types';
 import {
   fetchGoogleSentenceTranslation,
   getGoogleTranslateWebUrl,
@@ -23,9 +24,14 @@ import { getLodUrl, splitTermsForLod } from '../utils/tts';
 import { playSelect } from '../utils/sfx';
 import { SpeakButton } from './SpeakButton';
 import { AbbrHint } from './AbbrHint';
+import { TranslationHistoryDrawer } from './TranslationHistoryDrawer';
 
 interface TranslatorViewProps {
   allVocab: VocabItem[];
+  history: TranslationHistoryItem[];
+  onSaveHistory: (entry: Omit<TranslationHistoryItem, 'id' | 'createdAt'>) => void;
+  onDeleteHistory: (id: string) => void;
+  onClearHistory: () => void;
   onAddToVocab?: (prefill: Partial<VocabItem>) => void;
 }
 
@@ -69,11 +75,16 @@ interface WordBreakdownItem {
 
 export const TranslatorView: React.FC<TranslatorViewProps> = ({
   allVocab,
+  history,
+  onSaveHistory,
+  onDeleteHistory,
+  onClearHistory,
   onAddToVocab,
 }) => {
   const [direction, setDirection] = useState<TranslateDirection>('lb-en');
   const [query, setQuery] = useState('');
   const [searchedQuery, setSearchedQuery] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   // Track A: Fast full-sentence translation (Google Translate text-only)
   const [sentenceLoading, setSentenceLoading] = useState(false);
@@ -92,6 +103,22 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showAccents, setShowAccents] = useState(false);
   const runIdRef = useRef(0);
+  const savedRunRef = useRef<number>(-1);
+
+  const recordHistoryOnce = (
+    runId: number,
+    dir: TranslateDirection,
+    q: string,
+    resultText: string
+  ) => {
+    if (!resultText.trim() || savedRunRef.current === runId) return;
+    savedRunRef.current = runId;
+    onSaveHistory({
+      direction: dir,
+      query: q,
+      result: resultText.trim(),
+    });
+  };
 
   const runSearch = (raw: string, dir: TranslateDirection = direction) => {
     const trimmed = raw.trim();
@@ -115,6 +142,9 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({
       if (runIdRef.current !== myRunId) return;
       setSentenceResult(res);
       setSentenceLoading(false);
+      if (res.text) {
+        recordHistoryOnce(myRunId, dir, trimmed, res.text);
+      }
     });
 
     // Track B: Whole phrase / word lookup on LOD.lu + A1 index
@@ -122,6 +152,9 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({
       if (runIdRef.current !== myRunId) return;
       setResults(found);
       setLodLoading(false);
+      if (found[0]?.en) {
+        recordHistoryOnce(myRunId, dir, trimmed, found[0].en);
+      }
     });
 
     // Track C: Multi-word sentence breakdown — fetch EVERY word from LOD.lu in parallel
@@ -169,16 +202,34 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({
     <div className="h-full overflow-y-auto px-4 py-5 md:px-10 md:py-6">
       <div className="mx-auto max-w-5xl space-y-6">
         {/* Header */}
-        <div className="border-b border-[var(--border)] pb-5">
-          <p className="text-xs font-semibold uppercase tracking-widest text-[var(--accent)]">
-            Dictionary & Sentence Translator
-          </p>
-          <h1 className="font-display mt-1 text-3xl font-semibold text-[var(--ink-primary)]">
-            Luxembourgish ↔ English
-          </h1>
-          <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
-            Full sentences load first via <strong>Google Translate</strong> while every word loads in parallel from <strong>LOD.lu</strong> for accurate dictionary meanings, idioms & native audio.
-          </p>
+        <div className="flex flex-col gap-3 border-b border-[var(--border)] pb-5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-[var(--accent)]">
+              Dictionary & Sentence Translator
+            </p>
+            <h1 className="font-display mt-1 text-3xl font-semibold text-[var(--ink-primary)]">
+              Luxembourgish ↔ English
+            </h1>
+            <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
+              Full sentences load first via <strong>Google Translate</strong> while every word loads in parallel from <strong>LOD.lu</strong> for accurate dictionary meanings, idioms & native audio.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              playSelect();
+              setHistoryOpen(true);
+            }}
+            className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-full border border-[var(--border)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-xs font-medium text-[var(--ink-secondary)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] sm:self-auto"
+          >
+            <History className="h-3.5 w-3.5" />
+            History
+            {history.length > 0 && (
+              <span className="rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--accent)]">
+                {history.length}
+              </span>
+            )}
+          </button>
         </div>
 
         {/* Direction Switch + Search Form */}
@@ -672,6 +723,19 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({
           </div>
         )}
       </div>
+
+      <TranslationHistoryDrawer
+        open={historyOpen}
+        history={history}
+        onClose={() => setHistoryOpen(false)}
+        onSelect={(item) => {
+          setDirection(item.direction);
+          setQuery(item.query);
+          runSearch(item.query, item.direction);
+        }}
+        onDelete={onDeleteHistory}
+        onClearAll={onClearHistory}
+      />
     </div>
   );
 };

@@ -10,6 +10,7 @@ export const DEFAULT_STATE: StudyState = {
   customVocab: [],
   flashcardRatings: {},
   quickScratchpad: '',
+  translateHistory: [],
 };
 
 export function loadStudyState(): StudyState {
@@ -37,6 +38,9 @@ export function loadStudyState(): StudyState {
       customVocab,
       flashcardRatings: parsed.flashcardRatings ?? {},
       quickScratchpad: parsed.quickScratchpad ?? '',
+      translateHistory: Array.isArray(parsed.translateHistory)
+        ? parsed.translateHistory
+        : [],
     };
   } catch {
     return DEFAULT_STATE;

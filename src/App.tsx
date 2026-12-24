@@ -21,11 +21,36 @@ import {
   GraduationCap,
   Link2,
   Languages,
+  Cloud,
+  LogIn,
+  LogOut,
+  Loader2,
 } from 'lucide-react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { auth } from './firebase';
+import {
+  clearAllCloudHistory,
+  deleteCloudHistory,
+  deleteCloudVocab,
+  mergeLocalStateIntoCloud,
+  pushUserStudyState,
+  signInWithGoogle,
+  signOutAccount,
+  subscribeToCloudSync,
+  upsertCloudHistory,
+  upsertCloudVocab,
+} from './utils/cloudSync';
 import { CHAPTERS, SDL_LINKS } from './data/a1/chapters';
 import { BUILTIN_VOCAB, COMMAND_VOCAB } from './data/a1/vocab';
 import { INSTRUCTIONS } from './data/a1/instructions';
-import type { FlashcardRating, NavSection, StudyState, ThemeMode, VocabItem } from './types';
+import type {
+  FlashcardRating,
+  NavSection,
+  StudyState,
+  ThemeMode,
+  TranslationHistoryItem,
+  VocabItem,
+} from './types';
 import {
   exportStudyBackup,
   getChapterProgress,
@@ -74,6 +99,15 @@ export default function App() {
     }
   });
 
+  // Cloud sync (Firebase Auth + Firestore)
+  const [user, setUser] = useState<User | null>(null);
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const remoteUpdateRef = useRef(false);
+  const cloudReadyRef = useRef(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
   // Ephemeral local media files (never uploaded, never stored in localStorage)
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [audioPlaylists, setAudioPlaylists] = useState<Record<string, File[]>>({});
@@ -87,6 +121,82 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', state.theme);
   }, [state.theme]);
+
+  // Listen to Firebase Auth state & attach scoped Firestore listeners
+  useEffect(() => {
+    let unsubCloud: (() => void) | null = null;
+    const unsubAuth = onAuthStateChanged(auth, async (nextUser) => {
+      unsubCloud?.();
+      unsubCloud = null;
+      cloudReadyRef.current = false;
+      setUser(nextUser);
+      setAuthError(null);
+
+      if (!nextUser) {
+        setSyncStatus('idle');
+        return;
+      }
+
+      setSyncStatus('syncing');
+      try {
+        await mergeLocalStateIntoCloud(nextUser.uid, stateRef.current);
+        cloudReadyRef.current = true;
+        setSyncStatus('synced');
+      } catch {
+        setSyncStatus('error');
+        return;
+      }
+
+      unsubCloud = subscribeToCloudSync(nextUser.uid, {
+        onUserState: (cloud) => {
+          remoteUpdateRef.current = true;
+          setState((prev) => ({
+            ...prev,
+            theme: cloud.theme ?? prev.theme,
+            lastChapterId: cloud.lastChapterId ?? prev.lastChapterId,
+            quickScratchpad: cloud.quickScratchpad ?? prev.quickScratchpad,
+            progress: cloud.progress ?? prev.progress,
+            flashcardRatings: cloud.flashcardRatings ?? prev.flashcardRatings,
+          }));
+          setSyncStatus('synced');
+        },
+        onCustomVocab: (items) => {
+          setState((prev) => ({ ...prev, customVocab: items }));
+        },
+        onHistory: (items) => {
+          setState((prev) => ({ ...prev, translateHistory: items }));
+        },
+        onError: () => {
+          setSyncStatus('error');
+        },
+      });
+    });
+
+    return () => {
+      unsubCloud?.();
+      unsubAuth();
+    };
+  }, []);
+
+  // Push preferences/progress/ratings/scratchpad changes to Firestore (debounced)
+  useEffect(() => {
+    if (!user || !cloudReadyRef.current) return;
+    if (remoteUpdateRef.current) {
+      remoteUpdateRef.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      pushUserStudyState(user.uid, state).catch(() => setSyncStatus('error'));
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [
+    user,
+    state.theme,
+    state.lastChapterId,
+    state.progress,
+    state.flashcardRatings,
+    state.quickScratchpad,
+  ]);
 
   // Global '?' shortcut to toggle Instruction Decoder
   useEffect(() => {
@@ -226,6 +336,9 @@ export default function App() {
       ...prev,
       customVocab: [item, ...prev.customVocab],
     }));
+    if (user && cloudReadyRef.current) {
+      upsertCloudVocab(user.uid, item).catch(() => setSyncStatus('error'));
+    }
   };
 
   const updateCustomVocab = (updated: VocabItem) => {
@@ -233,6 +346,9 @@ export default function App() {
       ...prev,
       customVocab: prev.customVocab.map((v) => (v.id === updated.id ? updated : v)),
     }));
+    if (user && cloudReadyRef.current) {
+      upsertCloudVocab(user.uid, updated).catch(() => setSyncStatus('error'));
+    }
   };
 
   const deleteCustomVocab = (id: string) => {
@@ -240,6 +356,81 @@ export default function App() {
       ...prev,
       customVocab: prev.customVocab.filter((v) => v.id !== id),
     }));
+    if (user && cloudReadyRef.current) {
+      deleteCloudVocab(user.uid, id).catch(() => setSyncStatus('error'));
+    }
+  };
+
+  const saveTranslationHistory = (
+    entry: Omit<TranslationHistoryItem, 'id' | 'createdAt'>
+  ) => {
+    const qNorm = entry.query.trim().toLowerCase();
+    const newItem: TranslationHistoryItem = {
+      id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      direction: entry.direction,
+      query: entry.query.trim(),
+      result: entry.result.trim(),
+      createdAt: Date.now(),
+    };
+    setState((prev) => {
+      const existing = prev.translateHistory ?? [];
+      // Remove duplicate query in same direction so newest rises to top
+      const deduped = existing.filter(
+        (h) =>
+          !(
+            h.direction === entry.direction &&
+            h.query.trim().toLowerCase() === qNorm
+          )
+      );
+      return {
+        ...prev,
+        translateHistory: [newItem, ...deduped].slice(0, 100),
+      };
+    });
+    if (user && cloudReadyRef.current) {
+      upsertCloudHistory(user.uid, newItem).catch(() => setSyncStatus('error'));
+    }
+  };
+
+  const deleteTranslationHistory = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      translateHistory: (prev.translateHistory ?? []).filter((h) => h.id !== id),
+    }));
+    if (user && cloudReadyRef.current) {
+      deleteCloudHistory(user.uid, id).catch(() => setSyncStatus('error'));
+    }
+  };
+
+  const clearTranslationHistory = () => {
+    setState((prev) => ({ ...prev, translateHistory: [] }));
+    if (user && cloudReadyRef.current) {
+      clearAllCloudHistory(user.uid).catch(() => setSyncStatus('error'));
+    }
+  };
+
+  const handleSignIn = async () => {
+    playSelect();
+    setAuthError(null);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/unauthorized-domain' ||
+        code === 'auth/cancelled-popup-request'
+      ) {
+        setAuthError('popup-fallback');
+      } else if (code !== 'auth/popup-closed-by-user') {
+        setAuthError(err instanceof Error ? err.message : 'Sign-in failed.');
+      }
+    }
+  };
+
+  const handleSignOut = async () => {
+    playSelect();
+    await signOutAccount();
   };
 
   const rateFlashcard = (vocabId: string, rating: FlashcardRating) => {
@@ -305,7 +496,7 @@ export default function App() {
               A1
             </span>
             <span className="hidden text-[10px] font-medium text-[var(--ink-muted)] sm:inline">
-              v1.7.75
+              v1.7.8
             </span>
           </button>
         </div>
@@ -425,6 +616,39 @@ export default function App() {
 
         {/* Right: Quick utilities */}
         <div className="flex shrink-0 items-center gap-1">
+          {user ? (
+            <button
+              onClick={handleSignOut}
+              className="flex h-9 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-surface)]/80 px-2.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--danger)]"
+              title={`Signed in as ${user.email || user.displayName || 'User'} — click to sign out`}
+            >
+              {syncStatus === 'syncing' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
+              ) : (
+                <Cloud
+                  className={`h-3.5 w-3.5 ${
+                    syncStatus === 'error'
+                      ? 'text-[var(--danger)]'
+                      : 'text-[var(--success)]'
+                  }`}
+                />
+              )}
+              <span className="hidden max-w-[90px] truncate lg:inline">
+                {syncStatus === 'error' ? 'Sync error' : 'Synced'}
+              </span>
+              <LogOut className="h-3 w-3 opacity-60" />
+            </button>
+          ) : (
+            <button
+              onClick={handleSignIn}
+              className="flex h-9 items-center gap-1.5 rounded-full border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-2.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white"
+              title="Sign in with Google to sync words & history across computer and iPhone"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Sign in</span>
+            </button>
+          )}
+
           <button
             onClick={cycleTheme}
             className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
@@ -473,6 +697,37 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {authError && (
+        <div
+          role="alert"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--warning)]/30 bg-[var(--warning-soft)] px-4 py-2 text-xs text-[var(--warning)]"
+        >
+          {authError === 'popup-fallback' ? (
+            <span>
+              Popup sign-in was blocked or domain is not authorized yet.{' '}
+              <a
+                href={typeof window !== 'undefined' ? window.location.href : '#'}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold underline"
+              >
+                Open in Browser to Sign In
+              </a>
+            </span>
+          ) : (
+            <span>{authError}</span>
+          )}
+          <button
+            type="button"
+            onClick={() => setAuthError(null)}
+            className="rounded p-0.5 hover:opacity-70"
+            aria-label="Dismiss"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Main Workspace Frame */}
       <div className="relative flex min-h-0 flex-1 gap-0 overflow-hidden md:gap-2 md:px-2 md:pb-2">
@@ -738,6 +993,10 @@ export default function App() {
           {section === 'translator' && (
             <TranslatorView
               allVocab={allVocab}
+              history={state.translateHistory ?? []}
+              onSaveHistory={saveTranslationHistory}
+              onDeleteHistory={deleteTranslationHistory}
+              onClearHistory={clearTranslationHistory}
               onAddToVocab={(prefill) => {
                 playSelect();
                 setEditingVocab(null);
